@@ -27,7 +27,7 @@ Icons: from icebear (free to use)
     ### **WORK IN PROGRESS**
 -->
 ### **WORK IN PROGRESS**
-- (copilot) Adapter requires node.js >= 22 now
+- (iobroker-bot) Adapter requires node.js >= 22 now
 
 ### 0.8.0 (2025-11-19)
 - (ticaki) added day_night
