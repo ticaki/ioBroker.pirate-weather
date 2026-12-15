@@ -39,7 +39,7 @@ __export(library_exports, {
   Library: () => Library
 });
 module.exports = __toCommonJS(library_exports);
-var import_fs = __toESM(require("fs"));
+var import_node_fs = __toESM(require("node:fs"));
 var import_definition = require("./definition");
 var _adapter, _prefix;
 class BaseClass {
@@ -445,7 +445,6 @@ class Library extends BaseClass {
   }
   setdb(dp, type, val = void 0, stateType = void 0, ack = true, ts = Date.now(), obj = void 0, init = false) {
     if (typeof type == "object") {
-      type = type;
       this.stateDataBase[dp] = type;
     } else {
       type = type;
@@ -484,7 +483,7 @@ class Library extends BaseClass {
     return JSON.parse(JSON.stringify(obj));
   }
   async fileExistAsync(file) {
-    if (import_fs.default.existsSync(`./admin/${file}`)) {
+    if (import_node_fs.default.existsSync(`./admin/${file}`)) {
       return true;
     }
     return false;

@@ -512,9 +512,10 @@ export class Library extends BaseClass {
         init: boolean = false,
     ): LibraryStateVal {
         if (typeof type == 'object') {
-            type = type as LibraryStateVal;
             this.stateDataBase[dp] = type;
         } else {
+            // assertion narrows away `undefined` for the assignment below
+            // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
             type = type as ioBroker.ObjectType;
             this.stateDataBase[dp] = {
                 type: type,
