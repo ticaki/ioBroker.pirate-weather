@@ -25,7 +25,7 @@ var utils = __toESM(require("@iobroker/adapter-core"));
 var import_register = require("source-map-support/register");
 var import_library = require("./lib/library");
 var import_definition = require("./lib/definition");
-var import_astronomy = require("./lib/astronomy");
+var import_weather = require("./lib/weather");
 class PirateWeather extends utils.Adapter {
   library;
   unload = false;
@@ -159,8 +159,8 @@ class PirateWeather extends utils.Adapter {
     }
   };
   getData = async () => {
-    var _a;
-    const url = `https://api.pirateweather.net/forecast/${this.config.apiToken}/${this.config.position}?units=${this.config.units || "si"}&icon=pirate&version=2&lang=${this.lang}${!this.config.minutes ? "&exclude=minutely" : ""}${this.config.dayNightEnabled ? `&include=day_night_forecast` : ``}`;
+    const baseUrl = process.env.PIRATE_WEATHER_API_URL || "https://api.pirateweather.net";
+    const url = `${baseUrl}/forecast/${this.config.apiToken}/${this.config.position}?units=${this.config.units || "si"}&icon=pirate&version=2&lang=${this.lang}${!this.config.minutes ? "&exclude=minutely" : ""}${this.config.dayNightEnabled ? `&include=day_night_forecast` : ``}`;
     const response = await this.fetch(url);
     if (this.unload) {
       return;
@@ -169,148 +169,32 @@ class PirateWeather extends utils.Adapter {
       this.iconExistsCache.clear();
       const data = response;
       this.log.debug(`Data fetched successfully: ${JSON.stringify(data)}`);
-      if (data.flags) {
-        data.units = data.flags.units;
-        data["nearest-station"] = data.flags["nearest-station"];
-        data.version = data.flags.version;
-        delete data.flags;
-      }
-      if (data.hourly && data.hourly.data) {
-        if (this.config.hours > 0) {
-          data.hourly.data = data.hourly.data.slice(0, this.config.hours);
-        } else {
-          data.hourly.data = [];
-        }
-      }
-      for (const d of [data.hourly.data, data.daily.data, [data.currently]]) {
-        if (d && d.length) {
-          for (let a = 0; a < d.length; a++) {
-            d[a].windBearingText = this.library.getTranslation(this.getWindBearingText(d[a].windBearing));
-            d[a].cloudCover = Math.round(d[a].cloudCover * 100);
-            d[a].precipProbability = Math.round(d[a].precipProbability * 100);
-            d[a].humidity = Math.round(d[a].humidity * 100);
-            if (this.config.units === "ca") {
-              d[a].precipAccumulation = d[a].precipAccumulation ? Math.round(d[a].precipAccumulation * 10) : d[a].precipAccumulation;
-              if (d !== data.hourly.data) {
-                d[a].snowAccumulation = d[a].snowAccumulation ? Math.round(d[a].snowAccumulation * 10) : d[a].snowAccumulation;
-                d[a].iceAccumulation = d[a].iceAccumulation ? Math.round(d[a].iceAccumulation * 10) : d[a].iceAccumulation;
-                d[a].liquidAccumulation = d[a].liquidAccumulation ? Math.round(d[a].liquidAccumulation * 10) : d[a].liquidAccumulation;
-              }
-            }
-            if (d === data.daily.data || d === ((_a = data.day_night) == null ? void 0 : _a.data)) {
-              d[a].moonPhase = Math.round(d[a].moonPhase * 100);
-              d[a].sunriseTime = d[a].sunriseTime * 1e3;
-              d[a].sunsetTime = d[a].sunsetTime * 1e3;
-              d[a].apparentTemperatureMinTime = d[a].apparentTemperatureMinTime * 1e3;
-              d[a].apparentTemperatureMaxTime = d[a].apparentTemperatureMaxTime * 1e3;
-              d[a].apparentTemperatureLowTime = d[a].apparentTemperatureLowTime * 1e3;
-              d[a].apparentTemperatureHighTime = d[a].apparentTemperatureHighTime * 1e3;
-              d[a].temperatureMinTime = d[a].temperatureMinTime * 1e3;
-              d[a].temperatureMaxTime = d[a].temperatureMaxTime * 1e3;
-              d[a].temperatureLowTime = d[a].temperatureLowTime * 1e3;
-              d[a].temperatureHighTime = d[a].temperatureHighTime * 1e3;
-              d[a].windGustTime = d[a].windGustTime * 1e3;
-              d[a].precipIntensityMaxTime = d[a].precipIntensityMaxTime * 1e3;
-              d[a].uvIndexTime = d[a].uvIndexTime * 1e3;
-              d[a].rainIntensityMax = d[a].rainIntensityMax * 1e3;
-              d[a].snowIntensityMax = d[a].snowIntensityMax * 1e3;
-              d[a].iceIntensityMax = d[a].iceIntensityMax * 1e3;
-              d[a].capeMaxTime = d[a].capeMaxTime * 1e3;
-              d[a].solarMaxTime = d[a].solarMaxTime * 1e3;
-              const [lat, lon] = this.config.position.split(",").map(parseFloat);
-              const dayDate = new Date(d[a].time * 1e3 + 12 * 60 * 60 * 1e3);
-              const astronomy = (0, import_astronomy.calculateAstronomyData)(dayDate, lat, lon);
-              d[a].civilDawn = astronomy.civilDawn;
-              d[a].civilDusk = astronomy.civilDusk;
-              d[a].nauticalDawn = astronomy.nauticalDawn;
-              d[a].nauticalDusk = astronomy.nauticalDusk;
-              d[a].astronomicalDawn = astronomy.astronomicalDawn;
-              d[a].astronomicalDusk = astronomy.astronomicalDusk;
-              d[a].dayLength = astronomy.dayLength;
-              d[a].dayLengthFormatted = astronomy.dayLengthFormatted;
-              d[a].nightLength = astronomy.nightLength;
-              d[a].nightLengthFormatted = astronomy.nightLengthFormatted;
-              d[a].solarNoon = astronomy.solarNoon;
-              if (astronomy.moonrise !== null) {
-                d[a].moonrise = astronomy.moonrise;
-              }
-              if (astronomy.moonset !== null) {
-                d[a].moonset = astronomy.moonset;
-              }
-              if (astronomy.moonVisibleDuration !== null) {
-                d[a].moonVisibleDuration = astronomy.moonVisibleDuration;
-              }
-              if (astronomy.moonVisibleDurationFormatted !== null) {
-                d[a].moonVisibleDurationFormatted = astronomy.moonVisibleDurationFormatted;
-              }
-              d[a].lunarTransit = astronomy.lunarTransit;
-            }
-            d[a].iconUrl = await this.getIconUrl(d[a].icon);
-            d[a].time = d[a].time * 1e3;
-          }
-        }
-      }
-      if (!this.config.minutes) {
-        delete data.minutely;
-      }
-      data.lastUpdate = Date.now();
+      const [latitude, longitude] = this.config.position.split(",").map(parseFloat);
+      await (0, import_weather.transformWeatherData)(data, {
+        hours: this.config.hours,
+        units: this.config.units,
+        minutes: !!this.config.minutes,
+        latitude,
+        longitude,
+        translate: (text) => this.library.getTranslation(text),
+        resolveIconUrl: (icon) => this.getIconUrl(icon)
+      });
       await this.library.writeFromJson("weather", "weather", import_definition.genericStateObjects, data, true);
     } else {
       throw new Error("No data received from Pirate Weather API");
     }
   };
   /**
-   * Ermittelt die URL des Icons. Es wird zuerst geprüft, ob eine Datei mit exakt dem Icon-Namen existiert.
-   * Erst wenn das nicht der Fall ist, wird über Aliase bzw. eine vereinfachte Basis-Variante
-   * (z. B. 'possible-thunderstorm-day' -> 'thunderstorm') gesucht. 'not-available' nur, wenn nichts gefunden wurde.
+   * Ermittelt die URL des Icons: zuerst eine Datei mit exakt dem Icon-Namen, dann Alias bzw. vereinfachte
+   * Basis-Variante, 'not-available' nur, wenn keine passende Datei existiert.
    *
    * @param icon Icon-Name aus der Pirate-Weather-API
    */
   async getIconUrl(icon) {
-    const aliasMap = {
-      "light-rain": "rain",
-      "heavy-rain": "rain",
-      "possible-precipitation-day": "rain",
-      "possible-precipitation-night": "rain",
-      precipitation: "rain",
-      "mostly-clear-day": "clear-day",
-      "mostly-clear-night": "clear-night",
-      "mostly-cloudy-day": "cloudy",
-      "mostly-cloudy-night": "cloudy",
-      "very-light-sleet": "sleet",
-      "light-sleet": "sleet",
-      "heavy-sleet": "sleet",
-      "light-snow": "snow",
-      "heavy-snow": "snow",
-      mixed: "rain",
-      none: "not-available",
-      "Not Available": "not-available"
-    };
-    const candidates = [];
-    if (typeof icon === "string" && icon) {
-      const base = icon.replace(/^(possible|mostly|very-light|light|heavy)-/, "").replace(/-(day|night)$/, "");
-      candidates.push(icon);
-      if (icon in aliasMap) {
-        candidates.push(aliasMap[icon]);
-      }
-      candidates.push(base);
-      if (base in aliasMap) {
-        candidates.push(aliasMap[base]);
-      }
-    }
-    let file = "not-available";
-    for (const candidate of candidates) {
-      if (await this.iconFileExists(candidate)) {
-        file = candidate;
-        break;
-      }
-    }
+    const file = await (0, import_weather.resolveIconFile)(icon, (name) => this.iconFileExists(name));
     return `/adapter/${this.name}/icons/icebear/${file}.svg`;
   }
   async iconFileExists(name) {
-    if (!/^[a-zA-Z0-9-]+$/.test(name)) {
-      return false;
-    }
     let exists = this.iconExistsCache.get(name);
     if (exists === void 0) {
       try {
@@ -343,31 +227,6 @@ class PirateWeather extends utils.Adapter {
     } catch {
       callback();
     }
-  }
-  getWindBearingText(windBearing) {
-    if (windBearing === void 0) {
-      return "";
-    }
-    const directions = [
-      "N",
-      "NNE",
-      "NE",
-      "ENE",
-      "E",
-      "ESE",
-      "SE",
-      "SSE",
-      "S",
-      "SSW",
-      "SW",
-      "WSW",
-      "W",
-      "WNW",
-      "NW",
-      "NNW"
-    ];
-    const index = Math.round(windBearing % 360 / 22.5) % 16;
-    return directions[index];
   }
   async fetch(url, init, timeout = 3e4) {
     var _a;
