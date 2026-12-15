@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "pirate-weather",
-    "version": "0.8.0",
+    "version": "0.9.0",
     "news": {
       "0.9.0": {
         "en": "Requires Node.js 22 or newer\nWeather alerts under weather.alerts; ended alerts are removed\nNew values: K-index, lifted index, convective inhibition, vertical velocity, air quality index, rain/snow/sleet intensity per minute\nValues not available for a location (-999) no longer create states\nday_night and minutely are processed correctly (times, percent, icons)\nSun and moon times accurate to about a minute, for the local day of the location\nFixed wrong times, values and units\nShorter state names in all languages\nNew icons for possible thunderstorm (#96)",
@@ -93,19 +93,6 @@
         "pl": "ikony z ikony dodano",
         "uk": "іконки з льоду додано",
         "zh-cn": "添加来自冰熊的图标"
-      },
-      "0.5.0": {
-        "en": "Code migration from axios to node:fetch\nCorrected roles for visualisation (lovelance) fixes #19",
-        "de": "Code Migration von axios zu node:fetch\nKorrigierte Rollen zur Visualisierung (lovelance) fixes #19",
-        "ru": "Код миграции из аксиоса в узел: прим\nИсправленные роли для визуализации (любительность) фиксирует #19",
-        "pt": "Migração de código de axios para nó:fetch\nFunções corrigidas para as correções de visualização (lovelance) #19",
-        "nl": "Code migratie van axios naar node:fetch\nGecorrigeerde rollen voor visualisatie (lovelance) fixes #19",
-        "fr": "Migration de code de l'axios vers le noeud:fetch\nLes rôles corrigés pour la visualisation (lovelance) corrigent #19",
-        "it": "Codice di migrazione da assios a nodo:fetch\nI ruoli corretti per la visualizzazione (lovelance) corretti #19",
-        "es": "Migración de códigos desde el eje hasta el nodo:fetch\nFunciones corregidas para la visualización (velancia) fija #19",
-        "pl": "Kod migracji z aksjozów do węzła: pobrać\nPoprawione role do wizualizacji (lovelance) poprawki # 19",
-        "uk": "Переміщення коду з аксіосу в вузол:fetch\nВиправлені ролі для візуалізації (lovelance) виправити #19",
-        "zh-cn": "代码从轴移到节点: fatch\n修正视觉角色(爱)修正 #19"
       }
     },
     "titleLang": {
