@@ -84,6 +84,7 @@ class PirateWeather extends utils.Adapter {
     await this.library.init();
     const states = await this.getStatesAsync("*");
     await this.library.initStates(states);
+    await this.library.cleanUpArray("weather", 0);
     await this.delay(1e3);
     await this.getPirateWeatherLoop();
     this.log.info(
@@ -180,6 +181,8 @@ class PirateWeather extends utils.Adapter {
         resolveIconUrl: (icon) => this.getIconUrl(icon)
       });
       await this.library.writeFromJson("weather", "weather", import_definition.genericStateObjects, data, true);
+      const alerts = data.alerts && !Array.isArray(data.alerts) ? data.alerts.count : 0;
+      await this.library.cleanUpArray("weather.alerts", alerts);
     } else {
       throw new Error("No data received from Pirate Weather API");
     }

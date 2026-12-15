@@ -23,6 +23,7 @@ __export(weather_exports, {
   getIconCandidates: () => getIconCandidates,
   getWindBearingText: () => getWindBearingText,
   resolveIconFile: () => resolveIconFile,
+  transformAlerts: () => transformAlerts,
   transformWeatherData: () => transformWeatherData
 });
 module.exports = __toCommonJS(weather_exports);
@@ -95,8 +96,56 @@ function getWindBearingText(windBearing) {
   const index = Math.round(windBearing % 360 / 22.5) % 16;
   return WIND_DIRECTIONS[index];
 }
+const DAILY_TIME_KEYS = [
+  "sunriseTime",
+  "sunsetTime",
+  "dawnTime",
+  "duskTime",
+  "apparentTemperatureMinTime",
+  "apparentTemperatureMaxTime",
+  "apparentTemperatureLowTime",
+  "apparentTemperatureHighTime",
+  "temperatureMinTime",
+  "temperatureMaxTime",
+  "temperatureLowTime",
+  "temperatureHighTime",
+  "windGustTime",
+  "precipIntensityMaxTime",
+  "precipIntensityMinTime",
+  "uvIndexTime",
+  "capeMaxTime",
+  "solarMaxTime",
+  "smokeMaxTime",
+  "fireIndexMaxTime",
+  "convectiveInhibitionMaxTime",
+  "kIndexMaxTime",
+  "liftedIndexMinTime",
+  "verticalVelocityMinTime"
+];
+const CA_ACCUMULATION_KEYS = [
+  "precipAccumulation",
+  "snowAccumulation",
+  "iceAccumulation",
+  "liquidAccumulation"
+];
+function toMilliseconds(value) {
+  return typeof value === "number" ? value * 1e3 : value;
+}
+function toPercent(value) {
+  return typeof value === "number" ? Math.round(value * 100) : value;
+}
+function transformAlerts(alerts) {
+  const list = Array.isArray(alerts) ? alerts : [];
+  const data = list.map((alert) => ({
+    ...alert,
+    regions: Array.isArray(alert.regions) ? alert.regions.join(", ") : alert.regions,
+    time: toMilliseconds(alert.time),
+    expires: typeof alert.expires === "number" && alert.expires >= 0 ? alert.expires * 1e3 : null
+  }));
+  return { count: data.length, data };
+}
 async function transformWeatherData(data, options) {
-  var _a, _b, _c;
+  var _a, _b, _c, _d, _e, _f, _g, _h;
   if (data.flags) {
     data.units = data.flags.units;
     data["nearest-station"] = data.flags["nearest-station"];
@@ -110,57 +159,53 @@ async function transformWeatherData(data, options) {
       data.hourly.data = [];
     }
   }
-  for (const d of [data.hourly.data, data.daily.data, [data.currently]]) {
-    if (d && d.length) {
-      for (let a = 0; a < d.length; a++) {
-        d[a].windBearingText = options.translate(getWindBearingText(d[a].windBearing));
-        d[a].cloudCover = Math.round(d[a].cloudCover * 100);
-        d[a].precipProbability = Math.round(d[a].precipProbability * 100);
-        d[a].humidity = Math.round(d[a].humidity * 100);
-        if (options.units === "ca") {
-          d[a].precipAccumulation = d[a].precipAccumulation ? Math.round(d[a].precipAccumulation * 10) : d[a].precipAccumulation;
-          if (d !== data.hourly.data) {
-            d[a].snowAccumulation = d[a].snowAccumulation ? Math.round(d[a].snowAccumulation * 10) : d[a].snowAccumulation;
-            d[a].iceAccumulation = d[a].iceAccumulation ? Math.round(d[a].iceAccumulation * 10) : d[a].iceAccumulation;
-            d[a].liquidAccumulation = d[a].liquidAccumulation ? Math.round(d[a].liquidAccumulation * 10) : d[a].liquidAccumulation;
+  const blocks = [(_a = data.hourly) == null ? void 0 : _a.data, (_b = data.daily) == null ? void 0 : _b.data, (_c = data.day_night) == null ? void 0 : _c.data, data.currently ? [data.currently] : []];
+  for (const d of blocks) {
+    if (!d || !d.length) {
+      continue;
+    }
+    for (let a = 0; a < d.length; a++) {
+      const entry = d[a];
+      entry.windBearingText = options.translate(getWindBearingText(entry.windBearing));
+      entry.cloudCover = toPercent(entry.cloudCover);
+      entry.precipProbability = toPercent(entry.precipProbability);
+      entry.humidity = toPercent(entry.humidity);
+      if (options.units === "ca") {
+        const values = entry;
+        for (const key of CA_ACCUMULATION_KEYS) {
+          const value = values[key];
+          if (typeof value === "number" && value) {
+            values[key] = Math.round(value * 10);
           }
         }
-        if (d === data.daily.data || d === ((_a = data.day_night) == null ? void 0 : _a.data)) {
-          d[a].moonPhase = Math.round(d[a].moonPhase * 100);
-          d[a].sunriseTime = d[a].sunriseTime * 1e3;
-          d[a].sunsetTime = d[a].sunsetTime * 1e3;
-          d[a].apparentTemperatureMinTime = d[a].apparentTemperatureMinTime * 1e3;
-          d[a].apparentTemperatureMaxTime = d[a].apparentTemperatureMaxTime * 1e3;
-          d[a].apparentTemperatureLowTime = d[a].apparentTemperatureLowTime * 1e3;
-          d[a].apparentTemperatureHighTime = d[a].apparentTemperatureHighTime * 1e3;
-          d[a].temperatureMinTime = d[a].temperatureMinTime * 1e3;
-          d[a].temperatureMaxTime = d[a].temperatureMaxTime * 1e3;
-          d[a].temperatureLowTime = d[a].temperatureLowTime * 1e3;
-          d[a].temperatureHighTime = d[a].temperatureHighTime * 1e3;
-          d[a].windGustTime = d[a].windGustTime * 1e3;
-          d[a].precipIntensityMaxTime = d[a].precipIntensityMaxTime * 1e3;
-          d[a].uvIndexTime = d[a].uvIndexTime * 1e3;
-          d[a].rainIntensityMax = d[a].rainIntensityMax * 1e3;
-          d[a].snowIntensityMax = d[a].snowIntensityMax * 1e3;
-          d[a].iceIntensityMax = d[a].iceIntensityMax * 1e3;
-          d[a].capeMaxTime = d[a].capeMaxTime * 1e3;
-          d[a].solarMaxTime = d[a].solarMaxTime * 1e3;
-          const dayDate = new Date(d[a].time * 1e3 + 12 * 60 * 60 * 1e3);
-          const utcOffset = (_b = (0, import_astronomy.getUtcOffsetMinutes)(data.timezone, dayDate)) != null ? _b : typeof data.offset === "number" ? Math.round(data.offset * 60) : void 0;
-          Object.assign(
-            d[a],
-            (0, import_astronomy.calculateAstronomyData)(dayDate, options.latitude, options.longitude, utcOffset)
-          );
-        }
-        d[a].iconUrl = await options.resolveIconUrl(d[a].icon);
-        d[a].time = d[a].time * 1e3;
       }
+      if (d === ((_d = data.day_night) == null ? void 0 : _d.data)) {
+        data.day_night.data[a].isDay = a % 2 === 0;
+      }
+      if (d === ((_e = data.daily) == null ? void 0 : _e.data)) {
+        const day = data.daily.data[a];
+        day.moonPhase = toPercent(day.moonPhase);
+        for (const key of DAILY_TIME_KEYS) {
+          day[key] = toMilliseconds(day[key]);
+        }
+        const dayDate = new Date(day.time * 1e3 + 12 * 60 * 60 * 1e3);
+        const utcOffset = (_f = (0, import_astronomy.getUtcOffsetMinutes)(data.timezone, dayDate)) != null ? _f : typeof data.offset === "number" ? Math.round(data.offset * 60) : void 0;
+        Object.assign(day, (0, import_astronomy.calculateAstronomyData)(dayDate, options.latitude, options.longitude, utcOffset));
+      }
+      entry.iconUrl = await options.resolveIconUrl(entry.icon);
+      entry.time = toMilliseconds(entry.time);
     }
   }
   if (!options.minutes) {
     delete data.minutely;
+  } else if ((_g = data.minutely) == null ? void 0 : _g.data) {
+    for (const minute of data.minutely.data) {
+      minute.time = toMilliseconds(minute.time);
+      minute.precipProbability = toPercent(minute.precipProbability);
+    }
   }
-  data.lastUpdate = (_c = options.now) != null ? _c : Date.now();
+  data.alerts = transformAlerts(data.alerts);
+  data.lastUpdate = (_h = options.now) != null ? _h : Date.now();
   return data;
 }
 // Annotate the CommonJS export names for ESM import in node:
@@ -170,6 +215,7 @@ async function transformWeatherData(data, options) {
   getIconCandidates,
   getWindBearingText,
   resolveIconFile,
+  transformAlerts,
   transformWeatherData
 });
 //# sourceMappingURL=weather.js.map

@@ -76,6 +76,8 @@ class PirateWeather extends utils.Adapter {
         await this.library.init();
         const states = await this.getStatesAsync('*');
         await this.library.initStates(states);
+        // Bis 0.8.0 landeten die Warnungen fehlerhaft unter weather.00, weather.01 …
+        await this.library.cleanUpArray('weather', 0);
         await this.delay(1000); // Wait for 1 second to ensure the library is fully initialized
         await this.getPirateWeatherLoop();
         this.log.info(
@@ -187,6 +189,9 @@ class PirateWeather extends utils.Adapter {
                 resolveIconUrl: icon => this.getIconUrl(icon),
             });
             await this.library.writeFromJson('weather', 'weather', genericStateObjects, data, true);
+            // Warnungen, die nicht mehr geliefert werden, entfernen
+            const alerts = data.alerts && !Array.isArray(data.alerts) ? data.alerts.count : 0;
+            await this.library.cleanUpArray('weather.alerts', alerts);
         } else {
             throw new Error('No data received from Pirate Weather API');
         }

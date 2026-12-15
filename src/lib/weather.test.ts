@@ -1,11 +1,12 @@
 import { expect } from 'chai';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { PirateWeatherTestdata } from './definition';
+import type { AlertData, PirateWeatherTestdata } from './definition';
 import {
     getIconCandidates,
     getWindBearingText,
     resolveIconFile,
+    transformAlerts,
     transformWeatherData,
     type TransformOptions,
 } from './weather';
@@ -218,9 +219,23 @@ describe('weather', () => {
                 'uvIndexTime',
                 'capeMaxTime',
                 'solarMaxTime',
+                'dawnTime',
+                'duskTime',
+                'smokeMaxTime',
+                'fireIndexMaxTime',
+                'precipIntensityMinTime',
+                'convectiveInhibitionMaxTime',
+                'kIndexMaxTime',
+                'liftedIndexMinTime',
+                'verticalVelocityMinTime',
             ] as const) {
                 expect(d[key], key).to.equal(raw[key] * 1000);
             }
+            // Intensitäten sind keine Zeitpunkte
+            expect(d.rainIntensityMax).to.equal(raw.rainIntensityMax);
+            expect(d.precipIntensityMin).to.equal(raw.precipIntensityMin);
+            expect(d.kIndexMax).to.equal(31.2);
+            expect(d.liftedIndexMin).to.equal(-3.4);
             expect(d.moonPhase).to.equal(85);
             expect(d.cloudCover).to.equal(42);
             expect(d.iconUrl).to.equal('/icons/possible-thunderstorm-night.svg');
@@ -240,10 +255,11 @@ describe('weather', () => {
             expect(days[1].solarNoon! - days[0].solarNoon!).to.be.closeTo(86_400_000, 60_000);
         });
 
-        it('scales accumulation for units=ca (hourly only precipAccumulation)', async () => {
+        it('scales all accumulations from cm to mm for units=ca', async () => {
             const data = await transformWeatherData(loadFixture(), options({ units: 'ca' }));
             expect(data.hourly.data[0].precipAccumulation).to.equal(4);
-            expect(data.hourly.data[0].liquidAccumulation).to.equal(0.4);
+            expect(data.hourly.data[0].liquidAccumulation).to.equal(4);
+            expect(data.day_night!.data[0].precipAccumulation).to.equal(2);
             expect(data.daily.data[0].precipAccumulation).to.equal(4);
             expect(data.daily.data[0].liquidAccumulation).to.equal(4);
             expect(data.currently.liquidAccumulation).to.equal(4);
@@ -253,6 +269,96 @@ describe('weather', () => {
         it('keeps accumulation for units other than ca', async () => {
             const data = await transformWeatherData(loadFixture(), options({ units: 'si' }));
             expect(data.daily.data[0].precipAccumulation).to.equal(0.4);
+        });
+
+        it('keeps the new version=2 fields of currently and hourly unchanged', async () => {
+            const data = await transformWeatherData(loadFixture(), options());
+            expect(data.currently.convectiveInhibition).to.equal(-15.2);
+            expect(data.currently.kIndex).to.equal(28.4);
+            expect(data.currently.liftedIndex).to.equal(-2.1);
+            expect(data.currently.verticalVelocity).to.equal(-0.35);
+            expect(data.currently.airQualityIndex).to.equal(18);
+            expect(data.hourly.data[1].kIndex).to.equal(29.4);
+        });
+
+        it('converts minutely times to milliseconds and probability to percent', async () => {
+            const raw = loadFixture();
+            const m = (await transformWeatherData(loadFixture(), options({ minutes: true }))).minutely!.data;
+            expect(m[0].time).to.equal(raw.minutely!.data[0].time * 1000);
+            expect(m[1].time - m[0].time).to.equal(60_000);
+            expect(m[1].precipProbability).to.equal(15);
+        });
+
+        describe('day_night', () => {
+            it('converts times, percentages, wind and icons like hourly', async () => {
+                const raw = loadFixture().day_night!.data;
+                const dn = (await transformWeatherData(loadFixture(), options())).day_night!.data;
+                expect(dn).to.have.length(4);
+                expect(dn[0].time).to.equal(raw[0].time * 1000);
+                // Tag beginnt 4:00 Ortszeit (CEST), Nacht 17:00
+                expect(new Date(dn[0].time).toISOString()).to.equal('2025-06-21T02:00:00.000Z');
+                expect(dn[1].time - dn[0].time).to.equal(13 * 3600_000);
+                expect(dn[0].cloudCover).to.equal(38);
+                expect(dn[0].humidity).to.equal(52);
+                expect(dn[0].precipProbability).to.equal(32);
+                expect(dn[0].windBearingText).to.equal('t(WSW)');
+                expect(dn[1].iconUrl).to.equal('/icons/clear-night.svg');
+                expect(dn[0].precipIntensityMax).to.equal(1.4);
+                expect(dn[0].rainIntensityMax).to.equal(1.4);
+                expect(dn[1].convectiveInhibition).to.equal(-110);
+            });
+
+            it('marks day and night periods', async () => {
+                const dn = (await transformWeatherData(loadFixture(), options())).day_night!.data;
+                expect(dn.map(e => e.isDay)).to.deep.equal([true, false, true, false]);
+            });
+
+            it('does not add daily-only fields or astronomy data', async () => {
+                const dn = (await transformWeatherData(loadFixture(), options())).day_night!.data[0] as Record<
+                    string,
+                    unknown
+                >;
+                for (const key of ['moonPhase', 'sunriseTime', 'civilDawn', 'dayLength', 'moonrise', 'solarNoon']) {
+                    expect(dn, key).to.not.have.property(key);
+                }
+            });
+
+            it('works without day_night block', async () => {
+                const raw = loadFixture();
+                delete raw.day_night;
+                const data = await transformWeatherData(raw, options());
+                expect(data.day_night).to.equal(undefined);
+                expect(data.daily.data[0].moonPhase).to.equal(85);
+            });
+        });
+
+        describe('alerts', () => {
+            it('converts alerts to count and data with times in milliseconds', async () => {
+                const raw = loadFixture();
+                const alerts = (await transformWeatherData(loadFixture(), options())).alerts;
+                expect(alerts).to.deep.equal({
+                    count: 2,
+                    data: [
+                        {
+                            ...(raw.alerts as AlertData[])[0],
+                            regions: 'Berlin, Potsdam',
+                            time: 1750510800_000,
+                            expires: 1750525200_000,
+                        },
+                        {
+                            ...(raw.alerts as AlertData[])[1],
+                            regions: 'Berlin',
+                            time: 1750496400_000,
+                            expires: null,
+                        },
+                    ],
+                });
+            });
+
+            it('returns count 0 for an empty or missing alerts block', () => {
+                expect(transformAlerts([])).to.deep.equal({ count: 0, data: [] });
+                expect(transformAlerts(undefined)).to.deep.equal({ count: 0, data: [] });
+            });
         });
 
         it('awaits asynchronous icon resolution', async () => {
