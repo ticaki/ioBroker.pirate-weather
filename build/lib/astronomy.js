@@ -85,29 +85,52 @@ function calculateLunarTransit(date, latitude, longitude) {
   dayStart.setHours(0, 0, 0, 0);
   const dayEnd = new Date(date);
   dayEnd.setHours(23, 59, 59, 999);
-  const tolerance = 1e3;
-  let a = dayStart.getTime();
-  let b = dayEnd.getTime();
-  const getAltitude = (timestamp) => {
-    const position = SunCalc.getMoonPosition(new Date(timestamp), latitude, longitude);
-    return -position.altitude;
-  };
-  const phi = (1 + Math.sqrt(5)) / 2;
-  const resphi = 2 - phi;
-  let x = a + resphi * (b - a);
-  let fx = getAltitude(x);
-  while (Math.abs(b - a) > tolerance) {
-    const c = b - resphi * (b - a);
-    const fc = getAltitude(c);
-    if (fc < fx) {
-      b = x;
-      x = c;
-      fx = fc;
-    } else {
-      a = c;
+  const start = dayStart.getTime();
+  const end = dayEnd.getTime();
+  const altitude = (timestamp) => SunCalc.getMoonPosition(new Date(timestamp), latitude, longitude).altitude;
+  const step = 10 * 60 * 1e3;
+  const times = [];
+  for (let t = start; t < end; t += step) {
+    times.push(t);
+  }
+  times.push(end);
+  const alts = times.map(altitude);
+  let bestIndex = -1;
+  for (let i = 1; i < times.length - 1; i++) {
+    if (alts[i] >= alts[i - 1] && alts[i] >= alts[i + 1] && (bestIndex < 0 || alts[i] > alts[bestIndex])) {
+      bestIndex = i;
     }
   }
-  return Math.round(x);
+  if (bestIndex < 0) {
+    return alts[0] >= alts[alts.length - 1] ? start : end;
+  }
+  const bestTime = times[bestIndex];
+  const bestAltitude = alts[bestIndex];
+  let a = Math.max(start, bestTime - step);
+  let b = Math.min(end, bestTime + step);
+  const tolerance = 1e3;
+  const invPhi = (Math.sqrt(5) - 1) / 2;
+  let c = b - invPhi * (b - a);
+  let d = a + invPhi * (b - a);
+  let fc = altitude(c);
+  let fd = altitude(d);
+  while (b - a > tolerance) {
+    if (fc > fd) {
+      b = d;
+      d = c;
+      fd = fc;
+      c = b - invPhi * (b - a);
+      fc = altitude(c);
+    } else {
+      a = c;
+      c = d;
+      fc = fd;
+      d = a + invPhi * (b - a);
+      fd = altitude(d);
+    }
+  }
+  const result = Math.round((a + b) / 2);
+  return altitude(result) >= bestAltitude ? result : bestTime;
 }
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {

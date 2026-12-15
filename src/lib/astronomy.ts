@@ -101,8 +101,10 @@ export function calculateAstronomyData(
 }
 
 /**
- * Calculate lunar transit (moon highest point) using Brent's method
- * for optimization with 1-second precision
+ * Calculate lunar transit (moon highest point) of the given local day.
+ * Coarse scan in 10-minute steps to find the local maximum of the moon altitude, then
+ * golden-section search around it with 1-second precision. If there is no transit on
+ * this day (it falls on the previous/next day), the higher day boundary is returned.
  *
  * @param date The date for which to calculate lunar transit
  * @param latitude The latitude of the location
@@ -110,45 +112,61 @@ export function calculateAstronomyData(
  * @returns Timestamp of lunar transit in milliseconds
  */
 function calculateLunarTransit(date: Date, latitude: number, longitude: number): number {
-    // Start and end of the day
     const dayStart = new Date(date);
     dayStart.setHours(0, 0, 0, 0);
     const dayEnd = new Date(date);
     dayEnd.setHours(23, 59, 59, 999);
+    const start = dayStart.getTime();
+    const end = dayEnd.getTime();
 
-    // Brent's method parameters
-    const tolerance = 1000; // 1 second in milliseconds
-    let a = dayStart.getTime();
-    let b = dayEnd.getTime();
+    const altitude = (timestamp: number): number =>
+        SunCalc.getMoonPosition(new Date(timestamp), latitude, longitude).altitude;
 
-    // Objective function: negative altitude (to find maximum, we minimize negative)
-    const getAltitude = (timestamp: number): number => {
-        const position = SunCalc.getMoonPosition(new Date(timestamp), latitude, longitude);
-        return -position.altitude; // Negative because we want to find maximum
-    };
-
-    // Golden ratio for initial search
-    const phi = (1 + Math.sqrt(5)) / 2;
-    const resphi = 2 - phi;
-
-    // Initial bracket
-    let x = a + resphi * (b - a);
-    let fx = getAltitude(x);
-
-    // Brent's method optimization
-    while (Math.abs(b - a) > tolerance) {
-        // Golden section step
-        const c = b - resphi * (b - a);
-        const fc = getAltitude(c);
-
-        if (fc < fx) {
-            b = x;
-            x = c;
-            fx = fc;
-        } else {
-            a = c;
+    // Coarse scan: prefer a real local maximum (meridian transit) inside the day,
+    // fall back to the highest boundary if the transit falls on the previous/next day
+    const step = 10 * 60 * 1000;
+    const times: number[] = [];
+    for (let t = start; t < end; t += step) {
+        times.push(t);
+    }
+    times.push(end);
+    const alts = times.map(altitude);
+    let bestIndex = -1;
+    for (let i = 1; i < times.length - 1; i++) {
+        if (alts[i] >= alts[i - 1] && alts[i] >= alts[i + 1] && (bestIndex < 0 || alts[i] > alts[bestIndex])) {
+            bestIndex = i;
         }
     }
+    if (bestIndex < 0) {
+        return alts[0] >= alts[alts.length - 1] ? start : end;
+    }
+    const bestTime = times[bestIndex];
+    const bestAltitude = alts[bestIndex];
 
-    return Math.round(x);
+    // Golden-section search in the bracket around the coarse maximum
+    let a = Math.max(start, bestTime - step);
+    let b = Math.min(end, bestTime + step);
+    const tolerance = 1000; // 1 second
+    const invPhi = (Math.sqrt(5) - 1) / 2;
+    let c = b - invPhi * (b - a);
+    let d = a + invPhi * (b - a);
+    let fc = altitude(c);
+    let fd = altitude(d);
+    while (b - a > tolerance) {
+        if (fc > fd) {
+            b = d;
+            d = c;
+            fd = fc;
+            c = b - invPhi * (b - a);
+            fc = altitude(c);
+        } else {
+            a = c;
+            c = d;
+            fc = fd;
+            d = a + invPhi * (b - a);
+            fd = altitude(d);
+        }
+    }
+    const result = Math.round((a + b) / 2);
+    return altitude(result) >= bestAltitude ? result : bestTime;
 }

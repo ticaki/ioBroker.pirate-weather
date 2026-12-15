@@ -82,12 +82,28 @@ describe('astronomy', () => {
             }
         });
 
-        it('returns lunar transit at a maximum of the moon altitude', () => {
+        it('returns lunar transit at the local maximum of the moon altitude (±1 min)', () => {
             const altitude = (t: number): number =>
                 SunCalc.getMoonPosition(new Date(t), BERLIN.lat, BERLIN.lon).altitude;
-            const atTransit = altitude(result.lunarTransit);
-            expect(atTransit).to.be.at.least(altitude(result.lunarTransit - 30 * MINUTE));
-            expect(atTransit).to.be.at.least(altitude(result.lunarTransit + 30 * MINUTE));
+            const dayStart = new Date(SOLSTICE_2025);
+            dayStart.setHours(0, 0, 0, 0);
+            // Brute force über drei Tage: alle lokalen Maxima in 15-Sekunden-Schritten
+            const maxima: number[] = [];
+            const step = 15_000;
+            for (let t = dayStart.getTime() - 86_400_000; t < dayStart.getTime() + 2 * 86_400_000; t += step) {
+                const alt = altitude(t);
+                if (alt > altitude(t - step) && alt >= altitude(t + step)) {
+                    maxima.push(t);
+                }
+            }
+            const nearest = maxima.reduce((x, y) =>
+                Math.abs(y - result.lunarTransit) < Math.abs(x - result.lunarTransit) ? y : x,
+            );
+            expect(result.lunarTransit).to.be.closeTo(nearest, MINUTE);
+            // Am 21.06.2025 kulminiert der Mond über Berlin gegen 07:21 UTC (falls das im lokalen Tag liegt)
+            if (utc(7, 21) >= dayStart.getTime() && utc(7, 21) < dayStart.getTime() + 86_400_000) {
+                expect(result.lunarTransit).to.be.closeTo(utc(7, 21), 2 * MINUTE);
+            }
         });
     });
 
