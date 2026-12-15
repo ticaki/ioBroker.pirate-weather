@@ -26,6 +26,9 @@ Icons: from icebear (free to use)
     Placeholder for the next version (at the beginning of the line):
     ### **WORK IN PROGRESS**
 -->
+### **WORK IN PROGRESS**
+- (iobroker-bot) Adapter requires node.js >= 22 now
+
 ### 0.8.0 (2025-11-19)
 - (ticaki) added day_night
 - (ticaki) added haze icon fixes #18
@@ -89,6 +92,8 @@ Icons: from icebear (free to use)
 
 ### 0.0.7 (2025-08-09)
 - (ticaki) data removed from enumeration names
+
+[Older changelogs can be found there](CHANGELOG_OLD.md)
 
 ## License
 
