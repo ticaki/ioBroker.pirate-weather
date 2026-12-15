@@ -1,4 +1,4 @@
-import { calculateAstronomyData } from './astronomy';
+import { calculateAstronomyData, getUtcOffsetMinutes } from './astronomy';
 import type { PirateWeatherTestdata } from './definition';
 
 /**
@@ -183,35 +183,17 @@ export async function transformWeatherData(
                     d[a].capeMaxTime = d[a].capeMaxTime * 1000;
                     d[a].solarMaxTime = d[a].solarMaxTime * 1000;
 
-                    // API provides time in seconds at midnight UTC
-                    // Convert to milliseconds and use noon UTC to avoid any timezone boundary issues
+                    // API provides the start of the local day in seconds; use local noon to stay inside that day
                     const dayDate = new Date(d[a].time * 1000 + 12 * 60 * 60 * 1000);
-                    const astronomy = calculateAstronomyData(dayDate, options.latitude, options.longitude);
-
-                    d[a].civilDawn = astronomy.civilDawn;
-                    d[a].civilDusk = astronomy.civilDusk;
-                    d[a].nauticalDawn = astronomy.nauticalDawn;
-                    d[a].nauticalDusk = astronomy.nauticalDusk;
-                    d[a].astronomicalDawn = astronomy.astronomicalDawn;
-                    d[a].astronomicalDusk = astronomy.astronomicalDusk;
-                    d[a].dayLength = astronomy.dayLength;
-                    d[a].dayLengthFormatted = astronomy.dayLengthFormatted;
-                    d[a].nightLength = astronomy.nightLength;
-                    d[a].nightLengthFormatted = astronomy.nightLengthFormatted;
-                    d[a].solarNoon = astronomy.solarNoon;
-                    if (astronomy.moonrise !== null) {
-                        d[a].moonrise = astronomy.moonrise;
-                    }
-                    if (astronomy.moonset !== null) {
-                        d[a].moonset = astronomy.moonset;
-                    }
-                    if (astronomy.moonVisibleDuration !== null) {
-                        d[a].moonVisibleDuration = astronomy.moonVisibleDuration;
-                    }
-                    if (astronomy.moonVisibleDurationFormatted !== null) {
-                        d[a].moonVisibleDurationFormatted = astronomy.moonVisibleDurationFormatted;
-                    }
-                    d[a].lunarTransit = astronomy.lunarTransit;
+                    // UTC offset of the forecast location for this day (incl. daylight saving time),
+                    // fallback: offset from the API response, then the time zone of the ioBroker host
+                    const utcOffset =
+                        getUtcOffsetMinutes(data.timezone, dayDate) ??
+                        (typeof data.offset === 'number' ? Math.round(data.offset * 60) : undefined);
+                    Object.assign(
+                        d[a],
+                        calculateAstronomyData(dayDate, options.latitude, options.longitude, utcOffset),
+                    );
                 }
                 d[a].iconUrl = await options.resolveIconUrl(d[a].icon);
                 d[a].time = d[a].time * 1000; // Convert to milliseconds

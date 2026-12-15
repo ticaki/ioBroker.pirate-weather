@@ -29,10 +29,12 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 var astronomy_exports = {};
 __export(astronomy_exports, {
   calculateAstronomyData: () => calculateAstronomyData,
-  formatDuration: () => formatDuration
+  formatDuration: () => formatDuration,
+  getUtcOffsetMinutes: () => getUtcOffsetMinutes
 });
 module.exports = __toCommonJS(astronomy_exports);
 var SunCalc = __toESM(require("suncalc"));
+const DAY = 24 * 60 * 60 * 1e3;
 function formatDuration(milliseconds) {
   const totalSeconds = Math.round(milliseconds / 1e3);
   const hours = Math.floor(totalSeconds / 3600);
@@ -40,101 +42,85 @@ function formatDuration(milliseconds) {
   const seconds = totalSeconds % 60;
   return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
-function calculateAstronomyData(date, latitude, longitude) {
-  const sunTimes = SunCalc.getTimes(date, latitude, longitude);
-  const moonTimes = SunCalc.getMoonTimes(date, latitude, longitude);
-  const dayLength = sunTimes.sunset.getTime() - sunTimes.sunrise.getTime();
-  const nextDay = new Date(date);
-  nextDay.setDate(nextDay.getDate() + 1);
-  const nextSunTimes = SunCalc.getTimes(nextDay, latitude, longitude);
-  const nightLength = nextSunTimes.sunrise.getTime() - sunTimes.sunset.getTime();
-  let moonVisibleDuration = null;
-  if (moonTimes.rise && moonTimes.set) {
-    if (moonTimes.set.getTime() > moonTimes.rise.getTime()) {
-      moonVisibleDuration = moonTimes.set.getTime() - moonTimes.rise.getTime();
-    } else {
-      const endOfDay = new Date(date);
-      endOfDay.setHours(23, 59, 59, 999);
-      const startOfDay = new Date(date);
-      startOfDay.setHours(0, 0, 0, 0);
-      moonVisibleDuration = endOfDay.getTime() - moonTimes.rise.getTime() + (moonTimes.set.getTime() - startOfDay.getTime());
-    }
+function getUtcOffsetMinutes(timeZone, date) {
+  var _a, _b;
+  if (!timeZone) {
+    return void 0;
   }
-  const lunarTransit = calculateLunarTransit(date, latitude, longitude);
+  try {
+    const name = (_a = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longOffset" }).formatToParts(date).find((p) => p.type === "timeZoneName")) == null ? void 0 : _a.value;
+    if (name === "GMT") {
+      return 0;
+    }
+    const m = name && /^GMT([+-])(\d{1,2})(?::(\d{2}))?$/.exec(name);
+    if (!m) {
+      return void 0;
+    }
+    return (m[1] === "-" ? -1 : 1) * (parseInt(m[2], 10) * 60 + parseInt((_b = m[3]) != null ? _b : "0", 10));
+  } catch {
+    return void 0;
+  }
+}
+const ms = (d) => d ? d.getTime() : null;
+function calculateAstronomyData(date, latitude, longitude, utcOffset = -date.getTimezoneOffset()) {
+  const sunTimes = SunCalc.getTimes(date, latitude, longitude, 0, utcOffset);
+  const nextSunTimes = SunCalc.getTimes(new Date(date.getTime() + DAY), latitude, longitude, 0, utcOffset);
+  const moonTimes = SunCalc.getMoonTimes(date, latitude, longitude, utcOffset);
+  const dayStart = Math.floor((date.getTime() + utcOffset * 6e4) / DAY) * DAY - utcOffset * 6e4;
+  const dayEnd = dayStart + DAY;
+  let dayLength = null;
+  if (sunTimes.sunrise && sunTimes.sunset) {
+    dayLength = sunTimes.sunset.getTime() - sunTimes.sunrise.getTime();
+  } else if (sunTimes.alwaysUp) {
+    dayLength = DAY;
+  } else if (sunTimes.alwaysDown) {
+    dayLength = 0;
+  }
+  let nightLength = null;
+  if (sunTimes.sunset && nextSunTimes.sunrise) {
+    nightLength = nextSunTimes.sunrise.getTime() - sunTimes.sunset.getTime();
+  } else if (sunTimes.alwaysUp) {
+    nightLength = 0;
+  } else if (sunTimes.alwaysDown) {
+    nightLength = DAY;
+  }
+  const rise = ms(moonTimes.rise);
+  const set = ms(moonTimes.set);
+  let moonVisibleDuration = null;
+  if (moonTimes.alwaysUp) {
+    moonVisibleDuration = DAY;
+  } else if (moonTimes.alwaysDown) {
+    moonVisibleDuration = 0;
+  } else if (rise !== null && set !== null) {
+    moonVisibleDuration = set > rise ? set - rise : set - dayStart + (dayEnd - rise);
+  } else if (rise !== null) {
+    moonVisibleDuration = dayEnd - rise;
+  } else if (set !== null) {
+    moonVisibleDuration = set - dayStart;
+  }
   return {
-    civilDawn: sunTimes.dawn.getTime(),
-    civilDusk: sunTimes.dusk.getTime(),
-    nauticalDawn: sunTimes.nauticalDawn.getTime(),
-    nauticalDusk: sunTimes.nauticalDusk.getTime(),
-    astronomicalDawn: sunTimes.nightEnd.getTime(),
-    astronomicalDusk: sunTimes.night.getTime(),
+    civilDawn: ms(sunTimes.dawn),
+    civilDusk: ms(sunTimes.dusk),
+    nauticalDawn: ms(sunTimes.nauticalDawn),
+    nauticalDusk: ms(sunTimes.nauticalDusk),
+    astronomicalDawn: ms(sunTimes.nightEnd),
+    astronomicalDusk: ms(sunTimes.night),
     dayLength,
-    dayLengthFormatted: formatDuration(dayLength),
+    dayLengthFormatted: dayLength !== null ? formatDuration(dayLength) : null,
     nightLength,
-    nightLengthFormatted: formatDuration(nightLength),
+    nightLengthFormatted: nightLength !== null ? formatDuration(nightLength) : null,
     solarNoon: sunTimes.solarNoon.getTime(),
-    moonrise: moonTimes.rise ? moonTimes.rise.getTime() : null,
-    moonset: moonTimes.set ? moonTimes.set.getTime() : null,
+    moonrise: rise,
+    moonset: set,
     moonVisibleDuration,
     moonVisibleDurationFormatted: moonVisibleDuration !== null ? formatDuration(moonVisibleDuration) : null,
-    lunarTransit
+    lunarTransit: ms(moonTimes.transit)
   };
-}
-function calculateLunarTransit(date, latitude, longitude) {
-  const dayStart = new Date(date);
-  dayStart.setHours(0, 0, 0, 0);
-  const dayEnd = new Date(date);
-  dayEnd.setHours(23, 59, 59, 999);
-  const start = dayStart.getTime();
-  const end = dayEnd.getTime();
-  const altitude = (timestamp) => SunCalc.getMoonPosition(new Date(timestamp), latitude, longitude).altitude;
-  const step = 10 * 60 * 1e3;
-  const times = [];
-  for (let t = start; t < end; t += step) {
-    times.push(t);
-  }
-  times.push(end);
-  const alts = times.map(altitude);
-  let bestIndex = -1;
-  for (let i = 1; i < times.length - 1; i++) {
-    if (alts[i] >= alts[i - 1] && alts[i] >= alts[i + 1] && (bestIndex < 0 || alts[i] > alts[bestIndex])) {
-      bestIndex = i;
-    }
-  }
-  if (bestIndex < 0) {
-    return alts[0] >= alts[alts.length - 1] ? start : end;
-  }
-  const bestTime = times[bestIndex];
-  const bestAltitude = alts[bestIndex];
-  let a = Math.max(start, bestTime - step);
-  let b = Math.min(end, bestTime + step);
-  const tolerance = 1e3;
-  const invPhi = (Math.sqrt(5) - 1) / 2;
-  let c = b - invPhi * (b - a);
-  let d = a + invPhi * (b - a);
-  let fc = altitude(c);
-  let fd = altitude(d);
-  while (b - a > tolerance) {
-    if (fc > fd) {
-      b = d;
-      d = c;
-      fd = fc;
-      c = b - invPhi * (b - a);
-      fc = altitude(c);
-    } else {
-      a = c;
-      c = d;
-      fc = fd;
-      d = a + invPhi * (b - a);
-      fd = altitude(d);
-    }
-  }
-  const result = Math.round((a + b) / 2);
-  return altitude(result) >= bestAltitude ? result : bestTime;
 }
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
   calculateAstronomyData,
-  formatDuration
+  formatDuration,
+  getUtcOffsetMinutes
 });
 //# sourceMappingURL=astronomy.js.map

@@ -29,7 +29,9 @@ Icons: from icebear (free to use)
 ### **WORK IN PROGRESS**
 - (iobroker-bot) Adapter requires node.js >= 22 now
 - (ticaki) Icon lookup now checks for existing icon files first, added possible-thunderstorm-day/night icons fixes #96
-- (ticaki) Fixed lunar transit calculation (was off by minutes up to hours depending on the time zone)
+- (ticaki) Updated suncalc to 2.x: sun and moon times are now accurate to about a minute (moonrise/moonset were off by up to 20 minutes, lunar transit by up to hours)
+- (ticaki) Astronomy data is calculated for the local day of the forecast location, independent of the time zone of the ioBroker host
+- (ticaki) Astronomy values that do not occur on a day (e.g. astronomical twilight in summer, no moonrise) are now null instead of NaN or the value of the previous day
 
 ### 0.8.0 (2025-11-19)
 - (ticaki) added day_night

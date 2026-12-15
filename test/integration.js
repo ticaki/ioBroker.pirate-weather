@@ -101,6 +101,14 @@ tests.integration(path.join(__dirname, '..'), {
                 expect(await getValue('weather.daily.00.moonPhase')).to.equal(85);
                 expect(await getValue('weather.daily.00.sunriseTime')).to.equal((1750456800 + 16980) * 1000);
                 expect(await getValue('weather.daily.00.dayLengthFormatted')).to.match(/^16:\d\d:\d\d$/);
+                // Berlin am 21.06.: keine astronomische Nacht -> null statt NaN
+                expect(await getValue('weather.daily.00.astronomicalDawn')).to.equal(null);
+                expect(await getValue('weather.daily.00.civilDawn')).to.be.a('number');
+                // USNO: Mondtransit 21.06.2025 07:07 UTC (Ortstag Berlin)
+                expect(await getValue('weather.daily.00.lunarTransit')).to.be.closeTo(
+                    Date.UTC(2025, 5, 21, 7, 7),
+                    2 * 60_000,
+                );
                 expect(await getValue('weather.daily.00.iconUrl')).to.equal(
                     '/adapter/pirate-weather/icons/icebear/possible-thunderstorm-night.svg',
                 );

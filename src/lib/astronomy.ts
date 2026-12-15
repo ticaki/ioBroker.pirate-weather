@@ -1,5 +1,7 @@
 import * as SunCalc from 'suncalc';
 
+const DAY = 24 * 60 * 60 * 1000;
+
 /**
  * Convert milliseconds to human-readable format HH:MM:SS
  *
@@ -16,157 +18,132 @@ export function formatDuration(milliseconds: number): string {
 }
 
 /**
- * Calculate astronomy data for a given date and location
+ * UTC offset in minutes (positive east of UTC) of an IANA time zone at a given instant.
+ * Returns undefined if the time zone is unknown.
  *
- * @param date The date for which to calculate astronomy data
+ * @param timeZone IANA time zone, e.g. 'Europe/Berlin'
+ * @param date Instant for which the offset applies (daylight saving time)
+ */
+export function getUtcOffsetMinutes(timeZone: string | undefined, date: Date): number | undefined {
+    if (!timeZone) {
+        return undefined;
+    }
+    try {
+        const name = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longOffset' })
+            .formatToParts(date)
+            .find(p => p.type === 'timeZoneName')?.value;
+        if (name === 'GMT') {
+            return 0;
+        }
+        const m = name && /^GMT([+-])(\d{1,2})(?::(\d{2}))?$/.exec(name);
+        if (!m) {
+            return undefined;
+        }
+        return (m[1] === '-' ? -1 : 1) * (parseInt(m[2], 10) * 60 + parseInt(m[3] ?? '0', 10));
+    } catch {
+        return undefined;
+    }
+}
+
+export type AstronomyData = {
+    civilDawn: number | null;
+    civilDusk: number | null;
+    nauticalDawn: number | null;
+    nauticalDusk: number | null;
+    astronomicalDawn: number | null;
+    astronomicalDusk: number | null;
+    dayLength: number | null;
+    dayLengthFormatted: string | null;
+    nightLength: number | null;
+    nightLengthFormatted: string | null;
+    solarNoon: number;
+    moonrise: number | null;
+    moonset: number | null;
+    moonVisibleDuration: number | null;
+    moonVisibleDurationFormatted: string | null;
+    lunarTransit: number | null;
+};
+
+const ms = (d: Date | null | undefined): number | null => (d ? d.getTime() : null);
+
+/**
+ * Calculate astronomy data for the local calendar day containing `date`.
+ * Events that do not happen on that day (e.g. no astronomical night in summer, polar day,
+ * no moonrise) are returned as null.
+ *
+ * @param date A point in time within the requested day (preferably around noon)
  * @param latitude The latitude of the location
  * @param longitude The longitude of the location
+ * @param utcOffset UTC offset of the location in minutes (positive east of UTC). Default: runtime time zone
  * @returns Object with astronomy data in milliseconds
  */
 export function calculateAstronomyData(
     date: Date,
     latitude: number,
     longitude: number,
-): {
-    civilDawn: number;
-    civilDusk: number;
-    nauticalDawn: number;
-    nauticalDusk: number;
-    astronomicalDawn: number;
-    astronomicalDusk: number;
-    dayLength: number;
-    dayLengthFormatted: string;
-    nightLength: number;
-    nightLengthFormatted: string;
-    solarNoon: number;
-    moonrise: number | null;
-    moonset: number | null;
-    moonVisibleDuration: number | null;
-    moonVisibleDurationFormatted: string | null;
-    lunarTransit: number;
-} {
-    // Get sun times for the day
-    const sunTimes = SunCalc.getTimes(date, latitude, longitude);
-    const moonTimes = SunCalc.getMoonTimes(date, latitude, longitude);
+    utcOffset: number = -date.getTimezoneOffset(),
+): AstronomyData {
+    const sunTimes = SunCalc.getTimes(date, latitude, longitude, 0, utcOffset);
+    const nextSunTimes = SunCalc.getTimes(new Date(date.getTime() + DAY), latitude, longitude, 0, utcOffset);
+    const moonTimes = SunCalc.getMoonTimes(date, latitude, longitude, utcOffset);
 
-    // Calculate day length (from sunrise to sunset)
-    const dayLength = sunTimes.sunset.getTime() - sunTimes.sunrise.getTime();
+    // Start/end of the local calendar day
+    const dayStart = Math.floor((date.getTime() + utcOffset * 60_000) / DAY) * DAY - utcOffset * 60_000;
+    const dayEnd = dayStart + DAY;
 
-    // Calculate night length (from sunset to next sunrise)
-    // We need to get the next day's sunrise
-    const nextDay = new Date(date);
-    nextDay.setDate(nextDay.getDate() + 1);
-    const nextSunTimes = SunCalc.getTimes(nextDay, latitude, longitude);
-    const nightLength = nextSunTimes.sunrise.getTime() - sunTimes.sunset.getTime();
-
-    // Calculate moon visible duration (from moonrise to moonset)
-    let moonVisibleDuration: number | null = null;
-    if (moonTimes.rise && moonTimes.set) {
-        // Check if moonset is after moonrise
-        if (moonTimes.set.getTime() > moonTimes.rise.getTime()) {
-            moonVisibleDuration = moonTimes.set.getTime() - moonTimes.rise.getTime();
-        } else {
-            // Moonset is before moonrise, so moon is visible from moonrise to end of day
-            // and from start of day to moonset - calculate total duration
-            const endOfDay = new Date(date);
-            endOfDay.setHours(23, 59, 59, 999);
-            const startOfDay = new Date(date);
-            startOfDay.setHours(0, 0, 0, 0);
-            moonVisibleDuration =
-                endOfDay.getTime() - moonTimes.rise.getTime() + (moonTimes.set.getTime() - startOfDay.getTime());
-        }
+    // Day length: sunrise to sunset; polar day = 24 h, polar night = 0
+    let dayLength: number | null = null;
+    if (sunTimes.sunrise && sunTimes.sunset) {
+        dayLength = sunTimes.sunset.getTime() - sunTimes.sunrise.getTime();
+    } else if (sunTimes.alwaysUp) {
+        dayLength = DAY;
+    } else if (sunTimes.alwaysDown) {
+        dayLength = 0;
     }
 
-    // Calculate lunar transit (highest point of the moon)
-    const lunarTransit = calculateLunarTransit(date, latitude, longitude);
+    // Night length: sunset to next sunrise; polar day = 0, polar night = 24 h
+    let nightLength: number | null = null;
+    if (sunTimes.sunset && nextSunTimes.sunrise) {
+        nightLength = nextSunTimes.sunrise.getTime() - sunTimes.sunset.getTime();
+    } else if (sunTimes.alwaysUp) {
+        nightLength = 0;
+    } else if (sunTimes.alwaysDown) {
+        nightLength = DAY;
+    }
+
+    // Time the moon is above the horizon during this day
+    const rise = ms(moonTimes.rise);
+    const set = ms(moonTimes.set);
+    let moonVisibleDuration: number | null = null;
+    if (moonTimes.alwaysUp) {
+        moonVisibleDuration = DAY;
+    } else if (moonTimes.alwaysDown) {
+        moonVisibleDuration = 0;
+    } else if (rise !== null && set !== null) {
+        // set before rise: visible from start of day to moonset and from moonrise to end of day
+        moonVisibleDuration = set > rise ? set - rise : set - dayStart + (dayEnd - rise);
+    } else if (rise !== null) {
+        moonVisibleDuration = dayEnd - rise;
+    } else if (set !== null) {
+        moonVisibleDuration = set - dayStart;
+    }
 
     return {
-        civilDawn: sunTimes.dawn.getTime(),
-        civilDusk: sunTimes.dusk.getTime(),
-        nauticalDawn: sunTimes.nauticalDawn.getTime(),
-        nauticalDusk: sunTimes.nauticalDusk.getTime(),
-        astronomicalDawn: sunTimes.nightEnd.getTime(),
-        astronomicalDusk: sunTimes.night.getTime(),
+        civilDawn: ms(sunTimes.dawn),
+        civilDusk: ms(sunTimes.dusk),
+        nauticalDawn: ms(sunTimes.nauticalDawn),
+        nauticalDusk: ms(sunTimes.nauticalDusk),
+        astronomicalDawn: ms(sunTimes.nightEnd),
+        astronomicalDusk: ms(sunTimes.night),
         dayLength,
-        dayLengthFormatted: formatDuration(dayLength),
+        dayLengthFormatted: dayLength !== null ? formatDuration(dayLength) : null,
         nightLength,
-        nightLengthFormatted: formatDuration(nightLength),
+        nightLengthFormatted: nightLength !== null ? formatDuration(nightLength) : null,
         solarNoon: sunTimes.solarNoon.getTime(),
-        moonrise: moonTimes.rise ? moonTimes.rise.getTime() : null,
-        moonset: moonTimes.set ? moonTimes.set.getTime() : null,
+        moonrise: rise,
+        moonset: set,
         moonVisibleDuration,
         moonVisibleDurationFormatted: moonVisibleDuration !== null ? formatDuration(moonVisibleDuration) : null,
-        lunarTransit,
+        lunarTransit: ms(moonTimes.transit),
     };
-}
-
-/**
- * Calculate lunar transit (moon highest point) of the given local day.
- * Coarse scan in 10-minute steps to find the local maximum of the moon altitude, then
- * golden-section search around it with 1-second precision. If there is no transit on
- * this day (it falls on the previous/next day), the higher day boundary is returned.
- *
- * @param date The date for which to calculate lunar transit
- * @param latitude The latitude of the location
- * @param longitude The longitude of the location
- * @returns Timestamp of lunar transit in milliseconds
- */
-function calculateLunarTransit(date: Date, latitude: number, longitude: number): number {
-    const dayStart = new Date(date);
-    dayStart.setHours(0, 0, 0, 0);
-    const dayEnd = new Date(date);
-    dayEnd.setHours(23, 59, 59, 999);
-    const start = dayStart.getTime();
-    const end = dayEnd.getTime();
-
-    const altitude = (timestamp: number): number =>
-        SunCalc.getMoonPosition(new Date(timestamp), latitude, longitude).altitude;
-
-    // Coarse scan: prefer a real local maximum (meridian transit) inside the day,
-    // fall back to the highest boundary if the transit falls on the previous/next day
-    const step = 10 * 60 * 1000;
-    const times: number[] = [];
-    for (let t = start; t < end; t += step) {
-        times.push(t);
-    }
-    times.push(end);
-    const alts = times.map(altitude);
-    let bestIndex = -1;
-    for (let i = 1; i < times.length - 1; i++) {
-        if (alts[i] >= alts[i - 1] && alts[i] >= alts[i + 1] && (bestIndex < 0 || alts[i] > alts[bestIndex])) {
-            bestIndex = i;
-        }
-    }
-    if (bestIndex < 0) {
-        return alts[0] >= alts[alts.length - 1] ? start : end;
-    }
-    const bestTime = times[bestIndex];
-    const bestAltitude = alts[bestIndex];
-
-    // Golden-section search in the bracket around the coarse maximum
-    let a = Math.max(start, bestTime - step);
-    let b = Math.min(end, bestTime + step);
-    const tolerance = 1000; // 1 second
-    const invPhi = (Math.sqrt(5) - 1) / 2;
-    let c = b - invPhi * (b - a);
-    let d = a + invPhi * (b - a);
-    let fc = altitude(c);
-    let fd = altitude(d);
-    while (b - a > tolerance) {
-        if (fc > fd) {
-            b = d;
-            d = c;
-            fd = fc;
-            c = b - invPhi * (b - a);
-            fc = altitude(c);
-        } else {
-            a = c;
-            c = d;
-            fc = fd;
-            d = a + invPhi * (b - a);
-            fd = altitude(d);
-        }
-    }
-    const result = Math.round((a + b) / 2);
-    return altitude(result) >= bestAltitude ? result : bestTime;
 }

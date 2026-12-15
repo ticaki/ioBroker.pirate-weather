@@ -1,19 +1,80 @@
 import { expect } from 'chai';
-import * as SunCalc from 'suncalc';
-import { calculateAstronomyData, formatDuration } from './astronomy';
+import { calculateAstronomyData, formatDuration, getUtcOffsetMinutes, type AstronomyData } from './astronomy';
 
 const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
+/** Referenzwerte sind auf ganze Minuten gerundet */
+const TOLERANCE = 2 * MINUTE;
+
+const BERLIN = { lat: 52.52, lon: 13.405 };
+const TROMSO = { lat: 69.65, lon: 18.96 };
 
 /**
- * Referenzwerte unabhängig von suncalc (astronomische Tabellen, z. B. timeanddate.com):
- * Berlin (52.52 N, 13.405 E), 21.06.2025: Sonnenaufgang 04:43, Sonnenuntergang 21:33, Sonnenhöchststand 13:08,
- * Beginn bürgerliche Dämmerung 03:56 (jeweils MESZ = UTC+2), Tageslänge 16:50.
+ * Unabhängige Referenzwerte (UTC, abgerufen 2026-12-15):
+ * - U.S. Naval Observatory: https://aa.usno.navy.mil/api/rstt/oneday?date=<Datum>&coords=<lat,lon>&tz=<offset>
+ *   (bürgerliche Dämmerung, Sonnenhöchststand, Mondaufgang, Mondtransit, Monduntergang)
+ * - timeanddate.com: https://www.timeanddate.com/sun/germany/berlin?month=<m>&year=2025
+ *   (nautische und astronomische Dämmerung, Tageslänge; dort in Ortszeit, hier nach UTC umgerechnet)
+ * null = Ereignis findet an diesem Tag nicht statt.
  */
-const BERLIN = { lat: 52.52, lon: 13.405 };
-const SOLSTICE_2025 = new Date(Date.UTC(2025, 5, 21, 10, 0, 0));
+type Reference = Partial<Record<keyof AstronomyData, string | null>> & { dayLengthExact?: string };
 
-function utc(h: number, m: number): number {
-    return Date.UTC(2025, 5, 21, h, m, 0);
+const BERLIN_UTC_DAYS: Record<string, Reference> = {
+    // Sommersonnenwende: keine astronomische Nacht, Monduntergang vor Mondaufgang
+    '2025-06-21': {
+        astronomicalDawn: null,
+        astronomicalDusk: null,
+        nauticalDawn: '00:29',
+        civilDawn: '01:53',
+        solarNoon: '11:08',
+        civilDusk: '20:24',
+        nauticalDusk: '21:47',
+        lunarTransit: '07:07',
+        moonset: '15:00',
+        moonrise: '23:54',
+        dayLengthExact: '16:50:03',
+    },
+    // Wintersonnenwende: alle Dämmerungsphasen, Mondaufgang vor Monduntergang
+    '2025-12-21': {
+        astronomicalDawn: '05:07',
+        nauticalDawn: '05:49',
+        civilDawn: '06:33',
+        solarNoon: '11:05',
+        civilDusk: '15:36',
+        nauticalDusk: '16:20',
+        astronomicalDusk: '17:02',
+        moonrise: '08:56',
+        lunarTransit: '12:16',
+        moonset: '15:42',
+        dayLengthExact: '07:39:06',
+    },
+    // Tagundnachtgleiche: kein Mondaufgang an diesem Tag
+    '2025-03-20': {
+        astronomicalDawn: '03:12',
+        nauticalDawn: '03:54',
+        civilDawn: '04:35',
+        solarNoon: '11:14',
+        civilDusk: '17:54',
+        nauticalDusk: '18:34',
+        astronomicalDusk: '19:16',
+        lunarTransit: '03:16',
+        moonset: '06:45',
+        moonrise: null,
+        dayLengthExact: '12:11:09',
+    },
+};
+
+function at(day: string, time: string): number {
+    return new Date(`${day}T${time}:00Z`).getTime();
+}
+
+function durationMs(hms: string): number {
+    const [h, m, s] = hms.split(':').map(Number);
+    return (h * 3600 + m * 60 + (s || 0)) * 1000;
+}
+
+function noonUtc(day: string): Date {
+    return new Date(`${day}T12:00:00Z`);
 }
 
 describe('astronomy', () => {
@@ -21,7 +82,7 @@ describe('astronomy', () => {
         it('formats milliseconds as HH:MM:SS', () => {
             expect(formatDuration(0)).to.equal('00:00:00');
             expect(formatDuration(3_661_000)).to.equal('01:01:01');
-            expect(formatDuration(16 * 3600_000 + 50 * MINUTE)).to.equal('16:50:00');
+            expect(formatDuration(24 * HOUR)).to.equal('24:00:00');
         });
 
         it('rounds to full seconds', () => {
@@ -30,108 +91,130 @@ describe('astronomy', () => {
         });
     });
 
-    describe('calculateAstronomyData (Berlin, summer solstice 2025)', () => {
-        let result: ReturnType<typeof calculateAstronomyData>;
-        before(() => {
-            result = calculateAstronomyData(SOLSTICE_2025, BERLIN.lat, BERLIN.lon);
-        });
-        const tolerance = 3 * MINUTE;
-
-        it('returns civil twilight close to reference value and symmetric to solar noon', () => {
-            expect(result.civilDawn).to.be.closeTo(utc(1, 56), tolerance);
-            expect(result.solarNoon - result.civilDawn).to.be.closeTo(result.civilDusk - result.solarNoon, 2 * MINUTE);
+    describe('getUtcOffsetMinutes', () => {
+        it('returns the offset including daylight saving time', () => {
+            expect(getUtcOffsetMinutes('Europe/Berlin', new Date('2025-06-21T12:00:00Z'))).to.equal(120);
+            expect(getUtcOffsetMinutes('Europe/Berlin', new Date('2025-12-21T12:00:00Z'))).to.equal(60);
+            expect(getUtcOffsetMinutes('America/New_York', new Date('2025-12-21T12:00:00Z'))).to.equal(-300);
         });
 
-        it('returns solar noon close to reference value', () => {
-            expect(result.solarNoon).to.be.closeTo(utc(11, 8), tolerance);
+        it('handles non-full-hour offsets and UTC', () => {
+            expect(getUtcOffsetMinutes('Asia/Kolkata', new Date('2025-06-21T12:00:00Z'))).to.equal(330);
+            expect(getUtcOffsetMinutes('America/St_Johns', new Date('2025-12-21T12:00:00Z'))).to.equal(-210);
+            expect(getUtcOffsetMinutes('UTC', new Date('2025-06-21T12:00:00Z'))).to.equal(0);
         });
 
-        it('returns day length of about 16:50 h', () => {
-            expect(result.dayLength).to.be.closeTo(16 * 3600_000 + 50 * MINUTE, tolerance);
-            expect(result.dayLengthFormatted).to.match(/^16:(4[7-9]|5[0-3]):\d\d$/);
-        });
-
-        it('returns night length (sunset to next sunrise) of about 7:10 h', () => {
-            expect(result.nightLength).to.be.closeTo(7 * 3600_000 + 10 * MINUTE, 5 * MINUTE);
-            expect(result.nightLengthFormatted).to.match(/^07:\d\d:\d\d$/);
-        });
-
-        it('has no astronomical night at 52.5 N around the summer solstice', () => {
-            // Die Sonne sinkt nicht unter -18°, suncalc liefert dann keinen gültigen Zeitpunkt
-            expect(Number.isFinite(result.astronomicalDawn)).to.equal(false);
-            expect(Number.isFinite(result.astronomicalDusk)).to.equal(false);
-        });
-
-        it('orders twilight phases correctly', () => {
-            expect(result.nauticalDawn).to.be.below(result.civilDawn);
-            expect(result.civilDawn).to.be.below(result.solarNoon);
-            expect(result.solarNoon).to.be.below(result.civilDusk);
-            expect(result.civilDusk).to.be.below(result.nauticalDusk);
-        });
-
-        it('returns consistent moon data', () => {
-            for (const key of ['moonrise', 'moonset', 'moonVisibleDuration'] as const) {
-                const value = result[key];
-                expect(value === null || Number.isFinite(value), `${key}=${value}`).to.equal(true);
-            }
-            if (result.moonVisibleDuration !== null) {
-                expect(result.moonVisibleDuration).to.be.within(0, 24 * 3600_000);
-                expect(result.moonVisibleDurationFormatted).to.equal(formatDuration(result.moonVisibleDuration));
-            } else {
-                expect(result.moonVisibleDurationFormatted).to.equal(null);
-            }
-        });
-
-        it('returns lunar transit at the local maximum of the moon altitude (±1 min)', () => {
-            const altitude = (t: number): number =>
-                SunCalc.getMoonPosition(new Date(t), BERLIN.lat, BERLIN.lon).altitude;
-            const dayStart = new Date(SOLSTICE_2025);
-            dayStart.setHours(0, 0, 0, 0);
-            // Brute force über drei Tage: alle lokalen Maxima in 15-Sekunden-Schritten
-            const maxima: number[] = [];
-            const step = 15_000;
-            for (let t = dayStart.getTime() - 86_400_000; t < dayStart.getTime() + 2 * 86_400_000; t += step) {
-                const alt = altitude(t);
-                if (alt > altitude(t - step) && alt >= altitude(t + step)) {
-                    maxima.push(t);
-                }
-            }
-            const nearest = maxima.reduce((x, y) =>
-                Math.abs(y - result.lunarTransit) < Math.abs(x - result.lunarTransit) ? y : x,
-            );
-            expect(result.lunarTransit).to.be.closeTo(nearest, MINUTE);
-            // Am 21.06.2025 kulminiert der Mond über Berlin gegen 07:21 UTC (falls das im lokalen Tag liegt)
-            if (utc(7, 21) >= dayStart.getTime() && utc(7, 21) < dayStart.getTime() + 86_400_000) {
-                expect(result.lunarTransit).to.be.closeTo(utc(7, 21), 2 * MINUTE);
-            }
+        it('returns undefined for unknown or missing time zones', () => {
+            expect(getUtcOffsetMinutes('Not/AZone', new Date())).to.equal(undefined);
+            expect(getUtcOffsetMinutes(undefined, new Date())).to.equal(undefined);
         });
     });
 
-    describe('calculateAstronomyData (special locations)', () => {
-        it('returns about 12 h day length at the equator', () => {
-            const result = calculateAstronomyData(new Date(Date.UTC(2025, 2, 20, 12)), 0, 0);
-            expect(result.dayLength).to.be.closeTo(12 * 3600_000 + 7 * MINUTE, 3 * MINUTE);
+    for (const [day, ref] of Object.entries(BERLIN_UTC_DAYS)) {
+        describe(`calculateAstronomyData: Berlin ${day} (UTC day) against USNO/timeanddate`, () => {
+            let result: AstronomyData;
+            before(() => {
+                result = calculateAstronomyData(noonUtc(day), BERLIN.lat, BERLIN.lon, 0);
+            });
+
+            for (const [key, expected] of Object.entries(ref)) {
+                if (key === 'dayLengthExact') {
+                    continue;
+                }
+                it(`${key} = ${expected === null ? 'null' : `${expected} UTC`}`, () => {
+                    const actual = result[key as keyof AstronomyData];
+                    if (expected === null) {
+                        expect(actual).to.equal(null);
+                    } else {
+                        expect(actual).to.be.a('number');
+                        expect(actual).to.be.closeTo(at(day, expected), TOLERANCE);
+                    }
+                });
+            }
+
+            it(`dayLength = ${ref.dayLengthExact}`, () => {
+                expect(result.dayLength).to.be.closeTo(durationMs(ref.dayLengthExact!), MINUTE);
+                expect(result.dayLengthFormatted).to.equal(formatDuration(result.dayLength!));
+            });
+
+            it('nightLength = sunset until next sunrise', () => {
+                expect(result.nightLength).to.be.closeTo(24 * HOUR - result.dayLength!, 10 * MINUTE);
+                expect(result.nightLengthFormatted).to.equal(formatDuration(result.nightLength!));
+            });
+        });
+    }
+
+    describe('calculateAstronomyData: moon visible duration', () => {
+        it('moonrise before moonset: rise until set (Berlin 2025-12-21)', () => {
+            const r = calculateAstronomyData(noonUtc('2025-12-21'), BERLIN.lat, BERLIN.lon, 0);
+            // 08:56 - 15:42
+            expect(r.moonVisibleDuration).to.be.closeTo(6 * HOUR + 46 * MINUTE, TOLERANCE);
+            expect(r.moonVisibleDurationFormatted).to.equal(formatDuration(r.moonVisibleDuration!));
         });
 
-        it('orders all twilight phases in winter', () => {
-            const r = calculateAstronomyData(new Date(Date.UTC(2025, 11, 21, 12)), BERLIN.lat, BERLIN.lon);
-            const order = [
-                r.astronomicalDawn,
-                r.nauticalDawn,
-                r.civilDawn,
-                r.solarNoon,
-                r.civilDusk,
-                r.nauticalDusk,
-                r.astronomicalDusk,
-            ];
-            expect(order.every(Number.isFinite)).to.equal(true);
-            expect([...order].sort((a, b) => a - b)).to.deep.equal(order);
-            expect(r.dayLength).to.be.closeTo(7 * 3600_000 + 40 * MINUTE, 5 * MINUTE);
+        it('moonset before moonrise: start of day until set plus rise until end of day (Berlin 2025-06-21)', () => {
+            const r = calculateAstronomyData(noonUtc('2025-06-21'), BERLIN.lat, BERLIN.lon, 0);
+            // 00:00 - 15:00 and 23:54 - 24:00
+            expect(r.moonVisibleDuration).to.be.closeTo(15 * HOUR + 6 * MINUTE, TOLERANCE);
         });
 
-        it('does not throw during polar day (no sunrise/sunset)', () => {
-            // Tromsø, midnight sun
-            expect(() => calculateAstronomyData(SOLSTICE_2025, 69.65, 18.96)).not.to.throw();
+        it('only moonset: start of day until set (Berlin 2025-03-20)', () => {
+            const r = calculateAstronomyData(noonUtc('2025-03-20'), BERLIN.lat, BERLIN.lon, 0);
+            // 00:00 - 06:45
+            expect(r.moonVisibleDuration).to.be.closeTo(6 * HOUR + 45 * MINUTE, TOLERANCE);
+        });
+    });
+
+    describe('calculateAstronomyData: local calendar day', () => {
+        // USNO mit tz=2: Berlin 21.06.2025 (MESZ) Mondaufgang 01:37, Transit 09:07, Untergang 17:00 Ortszeit
+        it('uses the local day of the given UTC offset (Berlin, CEST)', () => {
+            const r = calculateAstronomyData(new Date('2025-06-21T10:00:00Z'), BERLIN.lat, BERLIN.lon, 120);
+            expect(r.moonrise).to.be.closeTo(at('2025-06-20', '23:37'), TOLERANCE);
+            expect(r.lunarTransit).to.be.closeTo(at('2025-06-21', '07:07'), TOLERANCE);
+            expect(r.moonset).to.be.closeTo(at('2025-06-21', '15:00'), TOLERANCE);
+            expect(r.civilDawn).to.be.closeTo(at('2025-06-21', '01:53'), TOLERANCE);
+            // 01:37 - 17:00 Ortszeit
+            expect(r.moonVisibleDuration).to.be.closeTo(15 * HOUR + 23 * MINUTE, TOLERANCE);
+        });
+
+        it('does not depend on the time zone of the ioBroker host when an offset is given', () => {
+            const original = process.env.TZ;
+            const results: AstronomyData[] = [];
+            try {
+                for (const tz of ['UTC', 'America/Los_Angeles', 'Pacific/Kiritimati']) {
+                    process.env.TZ = tz;
+                    results.push(calculateAstronomyData(new Date('2025-06-21T10:00:00Z'), BERLIN.lat, BERLIN.lon, 120));
+                }
+            } finally {
+                if (original === undefined) {
+                    delete process.env.TZ;
+                } else {
+                    process.env.TZ = original;
+                }
+            }
+            expect(results[1]).to.deep.equal(results[0]);
+            expect(results[2]).to.deep.equal(results[0]);
+        });
+    });
+
+    describe('calculateAstronomyData: polar regions (Tromsø)', () => {
+        it('polar day: 24 h day, no night, no twilight (2025-06-21)', () => {
+            const r = calculateAstronomyData(noonUtc('2025-06-21'), TROMSO.lat, TROMSO.lon, 0);
+            expect(r.dayLength).to.equal(24 * HOUR);
+            expect(r.dayLengthFormatted).to.equal('24:00:00');
+            expect(r.nightLength).to.equal(0);
+            expect(r.civilDawn).to.equal(null);
+            expect(r.civilDusk).to.equal(null);
+            // USNO: Monduntergang 17:08, Mondaufgang 20:49 UTC
+            expect(r.moonset).to.be.closeTo(at('2025-06-21', '17:08'), TOLERANCE);
+            expect(r.moonrise).to.be.closeTo(at('2025-06-21', '20:49'), TOLERANCE);
+            expect(r.lunarTransit).to.be.closeTo(at('2025-06-21', '06:43'), TOLERANCE);
+        });
+
+        it('polar night: no day, 24 h night (2025-12-21)', () => {
+            const r = calculateAstronomyData(noonUtc('2025-12-21'), TROMSO.lat, TROMSO.lon, 0);
+            expect(r.dayLength).to.equal(0);
+            expect(r.nightLength).to.equal(24 * HOUR);
         });
     });
 });

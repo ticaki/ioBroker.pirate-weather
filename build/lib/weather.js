@@ -96,7 +96,7 @@ function getWindBearingText(windBearing) {
   return WIND_DIRECTIONS[index];
 }
 async function transformWeatherData(data, options) {
-  var _a, _b;
+  var _a, _b, _c;
   if (data.flags) {
     data.units = data.flags.units;
     data["nearest-station"] = data.flags["nearest-station"];
@@ -146,31 +146,11 @@ async function transformWeatherData(data, options) {
           d[a].capeMaxTime = d[a].capeMaxTime * 1e3;
           d[a].solarMaxTime = d[a].solarMaxTime * 1e3;
           const dayDate = new Date(d[a].time * 1e3 + 12 * 60 * 60 * 1e3);
-          const astronomy = (0, import_astronomy.calculateAstronomyData)(dayDate, options.latitude, options.longitude);
-          d[a].civilDawn = astronomy.civilDawn;
-          d[a].civilDusk = astronomy.civilDusk;
-          d[a].nauticalDawn = astronomy.nauticalDawn;
-          d[a].nauticalDusk = astronomy.nauticalDusk;
-          d[a].astronomicalDawn = astronomy.astronomicalDawn;
-          d[a].astronomicalDusk = astronomy.astronomicalDusk;
-          d[a].dayLength = astronomy.dayLength;
-          d[a].dayLengthFormatted = astronomy.dayLengthFormatted;
-          d[a].nightLength = astronomy.nightLength;
-          d[a].nightLengthFormatted = astronomy.nightLengthFormatted;
-          d[a].solarNoon = astronomy.solarNoon;
-          if (astronomy.moonrise !== null) {
-            d[a].moonrise = astronomy.moonrise;
-          }
-          if (astronomy.moonset !== null) {
-            d[a].moonset = astronomy.moonset;
-          }
-          if (astronomy.moonVisibleDuration !== null) {
-            d[a].moonVisibleDuration = astronomy.moonVisibleDuration;
-          }
-          if (astronomy.moonVisibleDurationFormatted !== null) {
-            d[a].moonVisibleDurationFormatted = astronomy.moonVisibleDurationFormatted;
-          }
-          d[a].lunarTransit = astronomy.lunarTransit;
+          const utcOffset = (_b = (0, import_astronomy.getUtcOffsetMinutes)(data.timezone, dayDate)) != null ? _b : typeof data.offset === "number" ? Math.round(data.offset * 60) : void 0;
+          Object.assign(
+            d[a],
+            (0, import_astronomy.calculateAstronomyData)(dayDate, options.latitude, options.longitude, utcOffset)
+          );
         }
         d[a].iconUrl = await options.resolveIconUrl(d[a].icon);
         d[a].time = d[a].time * 1e3;
@@ -180,7 +160,7 @@ async function transformWeatherData(data, options) {
   if (!options.minutes) {
     delete data.minutely;
   }
-  data.lastUpdate = (_b = options.now) != null ? _b : Date.now();
+  data.lastUpdate = (_c = options.now) != null ? _c : Date.now();
   return data;
 }
 // Annotate the CommonJS export names for ESM import in node:
