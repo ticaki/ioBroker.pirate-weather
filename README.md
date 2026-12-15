@@ -28,19 +28,14 @@ Icons: from icebear (free to use)
 -->
 ### **WORK IN PROGRESS**
 - (iobroker-bot) Adapter requires node.js >= 22 now
-- (ticaki) Icon lookup now checks for existing icon files first, added possible-thunderstorm-day/night icons fixes #96
-- (ticaki) Updated suncalc to 2.x: sun and moon times are now accurate to about a minute (moonrise/moonset were off by up to 20 minutes, lunar transit by up to hours)
-- (ticaki) Astronomy data is calculated for the local day of the forecast location, independent of the time zone of the ioBroker host
-- (ticaki) Astronomy values that do not occur on a day (e.g. astronomical twilight in summer, no moonrise) are now null instead of NaN or the value of the previous day
-- (ticaki) Weather alerts are now written to weather.alerts.00 … with times in milliseconds and the number of active alerts in weather.alerts.count; alerts that are no longer delivered are removed (previously they ended up broken under weather.00)
-- (ticaki) Added the new API fields convective inhibition, K-index, lifted index, vertical velocity and air quality index (incl. daily min/max and their times)
-- (ticaki) day_night is now processed like hourly (times in milliseconds, percentages, wind direction, icon) with an additional isDay state; daily-only states were removed from its definition
-- (ticaki) minutely: time is now in milliseconds and the precipitation probability in percent
-- (ticaki) Fixed daily values: rainIntensityMax/snowIntensityMax/iceIntensityMax are no longer multiplied by 1000, dawnTime/duskTime/smokeMaxTime/fireIndexMaxTime are now in milliseconds
-- (ticaki) units=ca: all accumulations are converted to mm; added missing units (smoke, us/uk units)
-- (ticaki) State names are shorter and translated into all languages, with descriptions for less common values
-- (ticaki) Values the API reports as not available (-999) no longer create states; a state that already had a real value gets null, states that only ever had -999 are removed
-- (ticaki) Added missing fields from real API responses: minutely rain/snow/sleet intensity, day_night liquid/ice accumulation and fire index, daily air quality index with the times of min/max
+- (ticaki) Weather alerts are now available under weather.alerts (title, regions, severity, start, end, description, link) with the number of active alerts in weather.alerts.count; alerts that have ended are removed - previously they ended up broken under weather.00
+- (ticaki) New values from the API: convective inhibition, K-index, lifted index, vertical velocity and air quality index (daily with min/max and their times), rain/snow/sleet intensity per minute
+- (ticaki) Values the API does not provide for a location (-999, e.g. K-index or air quality index outside the US) no longer create states; a state that had a real value before is set to null
+- (ticaki) day_night and minutely are processed correctly now: times in milliseconds, percentages, icon, wind direction and isDay (day or night period); day_night no longer lists daily-only states
+- (ticaki) Sun and moon times are accurate to about a minute (suncalc 2, moonrise/moonset were off by up to 20 minutes, lunar transit by up to hours) and are calculated for the local day of the forecast location, independent of the time zone of the ioBroker host; times that do not occur on a day (e.g. astronomical twilight in summer, no moonrise) are null instead of NaN or the value of the previous day
+- (ticaki) Fixed wrong values and units: several daily times were in seconds, the daily max. rain/snow/ice intensities were multiplied by 1000, units for units=ca/us/uk corrected and completed
+- (ticaki) State names are shorter and translated into all languages, with a description for less common values
+- (ticaki) Icons: new icons for "possible thunderstorm" (day/night); an icon without its own file falls back to a matching icon instead of "not available" (#96)
 
 ### 0.8.0 (2025-11-19)
 - (ticaki) added day_night
