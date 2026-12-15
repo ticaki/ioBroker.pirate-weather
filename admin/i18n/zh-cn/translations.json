@@ -196,5 +196,8 @@
     "Wind direction (compass point)": "风向（方位）",
     "Wind gust": "阵风",
     "Wind speed": "风速",
-    "true = day period (4:00 to 16:59), false = night period (17:00 to 3:59).": "true = 白天时段（4:00 至 16:59），false = 夜间时段（17:00 至 3:59）。"
+    "true = day period (4:00 to 16:59), false = night period (17:00 to 3:59).": "true = 白天时段（4:00 至 16:59），false = 夜间时段（17:00 至 3:59）。",
+    "Sleet intensity": "雨夹雪强度",
+    "Time of max. air quality index": "最高空气质量指数时间",
+    "Time of min. air quality index": "最低空气质量指数时间"
 }

@@ -124,6 +124,18 @@ class Library extends BaseClass {
     if (data === void 0 || ["string", "number", "boolean", "object"].indexOf(typeof data) == -1) {
       return;
     }
+    if (data === import_definition.MISSING_VALUE) {
+      const node = this.readdb(prefix);
+      if (!node) {
+        return;
+      }
+      if (node.val === import_definition.MISSING_VALUE) {
+        delete this.stateDataBase[this.cleandp(prefix)];
+        await this.adapter.delObjectAsync(prefix);
+        return;
+      }
+      data = null;
+    }
     let objectDefinition = objNode ? await this.getObjectDefFromJson(`${objNode}`, def, data) : null;
     if (objectDefinition) {
       objectDefinition.native = {

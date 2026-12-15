@@ -19,11 +19,13 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 var definition_exports = {};
 __export(definition_exports, {
   Defaults: () => Defaults,
+  MISSING_VALUE: () => MISSING_VALUE,
   defaultChannel: () => defaultChannel,
   genericStateObjects: () => genericStateObjects,
   setUnits: () => setUnits
 });
 module.exports = __toCommonJS(definition_exports);
+const MISSING_VALUE = -999;
 function numberState(name, role = "value", unit, desc) {
   return {
     _id: "",
@@ -183,6 +185,7 @@ const PrecipitationData = {
   snowIntensityMax: numberState("Snow intensity (max)", "value", "mm/h"),
   iceIntensityMax: numberState("Ice intensity (max)", "value", "mm/h")
 };
+const SleetIntensity = numberState("Sleet intensity", "value", "mm/h");
 const defaultChannel = {
   _id: "",
   type: "channel",
@@ -338,8 +341,11 @@ const genericStateObjects = {
         `${DESC.verticalVelocityMin} ${DESC.verticalVelocity}`
       ),
       verticalVelocityMinTime: dateState("Time of min. vertical velocity"),
+      airQualityIndex: StabilityData.airQualityIndex,
       airQualityIndexMax: numberState("Air quality index (max)", "value", void 0, DESC.airQualityIndex),
-      airQualityIndexMin: numberState("Air quality index (min)", "value", void 0, DESC.airQualityIndex)
+      airQualityIndexMaxTime: dateState("Time of max. air quality index"),
+      airQualityIndexMin: numberState("Air quality index (min)", "value", void 0, DESC.airQualityIndex),
+      airQualityIndexMinTime: dateState("Time of min. air quality index")
     },
     day_night: {
       ...MetaData,
@@ -375,7 +381,10 @@ const genericStateObjects = {
       rainIntensityMax: PrecipitationData.rainIntensityMax,
       snowIntensityMax: PrecipitationData.snowIntensityMax,
       iceIntensityMax: PrecipitationData.iceIntensityMax,
-      precipIntensityMax: numberState("Precipitation intensity (max)", "value", "mm/h")
+      precipIntensityMax: numberState("Precipitation intensity (max)", "value", "mm/h"),
+      liquidAccumulation: PrecipitationData.liquidAccumulation,
+      iceAccumulation: PrecipitationData.iceAccumulation,
+      fireIndex: CloudUvData.fireIndex
     },
     minutely: {
       ...MetaData,
@@ -385,7 +394,10 @@ const genericStateObjects = {
       precipIntensity: PrecipitationData.precipIntensity,
       precipProbability: PrecipitationData.precipProbability,
       precipIntensityError: PrecipitationData.precipIntensityError,
-      precipType: PrecipitationData.precipType
+      precipType: PrecipitationData.precipType,
+      rainIntensity: PrecipitationData.rainIntensity,
+      snowIntensity: PrecipitationData.snowIntensity,
+      sleetIntensity: SleetIntensity
     },
     currently: {
       ...WindData,
@@ -465,6 +477,7 @@ function setUnits(u) {
       PrecipitationData.rainIntensityMax.common.unit = "in/h";
       PrecipitationData.snowIntensityMax.common.unit = "in/h";
       PrecipitationData.iceIntensityMax.common.unit = "in/h";
+      SleetIntensity.common.unit = "in/h";
       PrecipitationData.liquidAccumulation.common.unit = "in";
       PrecipitationData.snowAccumulation.common.unit = "in";
       PrecipitationData.iceAccumulation.common.unit = "in";
@@ -510,6 +523,7 @@ function setUnits(u) {
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
   Defaults,
+  MISSING_VALUE,
   defaultChannel,
   genericStateObjects,
   setUnits

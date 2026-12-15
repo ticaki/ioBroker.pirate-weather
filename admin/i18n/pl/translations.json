@@ -196,5 +196,8 @@
     "Wind direction (compass point)": "Kierunek wiatru (strona świata)",
     "Wind gust": "Poryw wiatru",
     "Wind speed": "Prędkość wiatru",
-    "true = day period (4:00 to 16:59), false = night period (17:00 to 3:59).": "true = pora dzienna (4:00–16:59), false = pora nocna (17:00–3:59)."
+    "true = day period (4:00 to 16:59), false = night period (17:00 to 3:59).": "true = pora dzienna (4:00–16:59), false = pora nocna (17:00–3:59).",
+    "Sleet intensity": "Intensywność deszczu ze śniegiem",
+    "Time of max. air quality index": "Czas maks. indeksu jakości powietrza",
+    "Time of min. air quality index": "Czas min. indeksu jakości powietrza"
 }

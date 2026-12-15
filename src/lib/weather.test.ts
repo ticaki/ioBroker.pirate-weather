@@ -1,7 +1,7 @@
 import { expect } from 'chai';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { AlertData, PirateWeatherTestdata } from './definition';
+import { genericStateObjects, MISSING_VALUE, type AlertData, type PirateWeatherTestdata } from './definition';
 import {
     getIconCandidates,
     getWindBearingText,
@@ -367,6 +367,102 @@ describe('weather', () => {
                 options({ resolveIconUrl: icon => Promise.resolve(`async:${icon}`) }),
             );
             expect(data.currently.iconUrl).to.equal('async:partly-cloudy-day');
+        });
+    });
+
+    describe('real API responses (test/fixtures/real-response-*.json)', () => {
+        // Echte Antworten von Pirate Weather (version=2, icon=pirate), Position auf Berlin gesetzt
+        const REAL = ['real-response-ca.json', 'real-response-us.json'];
+        const loadReal = (file: string): PirateWeatherTestdata =>
+            JSON.parse(fs.readFileSync(path.join(ROOT, 'test', 'fixtures', file), 'utf8'));
+        const transformReal = (file: string): Promise<PirateWeatherTestdata> => {
+            const raw = loadReal(file);
+            return transformWeatherData(raw, {
+                hours: 48,
+                units: raw.flags!.units as TransformOptions['units'],
+                minutes: true,
+                latitude: raw.latitude,
+                longitude: raw.longitude,
+                translate: text => text,
+                resolveIconUrl: icon => `/icons/${icon}.svg`,
+            });
+        };
+
+        /**
+         * Sammelt alle Felder, die geschrieben werden, als "<block>.<feld>" (Array-Einträge ohne Index).
+         *
+         * @param data aufbereitete Antwort
+         */
+        function writtenKeys(data: Record<string, any>): Set<string> {
+            const keys = new Set<string>();
+            for (const [key, value] of Object.entries(data)) {
+                if (value && typeof value === 'object' && !Array.isArray(value)) {
+                    for (const [k, v] of Object.entries(value)) {
+                        if (k === 'data' && Array.isArray(v)) {
+                            for (const item of v) {
+                                Object.keys(item).forEach(f => keys.add(`${key}.${f}`));
+                            }
+                        } else {
+                            keys.add(`${key}.${k}`);
+                        }
+                    }
+                } else {
+                    keys.add(key);
+                }
+            }
+            return keys;
+        }
+
+        for (const file of REAL) {
+            it(`${file}: has an object definition for every delivered field`, async () => {
+                const data = await transformReal(file);
+                const weather = genericStateObjects.weather as Record<string, any>;
+                const missing = [...writtenKeys(data as Record<string, any>)].filter(key => {
+                    const [block, field] = key.split('.');
+                    return field === undefined ? !weather[block] : !weather[block]?.[field];
+                });
+                expect(missing).to.deep.equal([]);
+            });
+
+            it(`${file}: never converts -999 (not available)`, async () => {
+                const data = await transformReal(file);
+                const values: number[] = [];
+                const walk = (v: unknown): void => {
+                    if (typeof v === 'number') {
+                        values.push(v);
+                    } else if (v && typeof v === 'object') {
+                        Object.values(v).forEach(walk);
+                    }
+                };
+                walk(data);
+                expect(values).to.include(MISSING_VALUE);
+                for (const bad of [MISSING_VALUE * 1000, MISSING_VALUE * 100, MISSING_VALUE * 10]) {
+                    expect(values, `found ${bad}`).not.to.include(bad);
+                }
+            });
+
+            it(`${file}: converts all daily times to milliseconds`, async () => {
+                const data = await transformReal(file);
+                for (const day of data.daily.data as unknown as Record<string, unknown>[]) {
+                    for (const [key, value] of Object.entries(day)) {
+                        if (/Time$/.test(key) && value !== MISSING_VALUE && value !== undefined) {
+                            expect(value, key).to.be.a('number').and.be.above(1e12);
+                        }
+                    }
+                }
+            });
+        }
+
+        it('real-response-us.json: minutely and day_night are processed', async () => {
+            const raw = loadReal('real-response-us.json');
+            const data = await transformReal('real-response-us.json');
+            expect(data.minutely!.data).to.have.length(raw.minutely!.data.length);
+            expect(data.minutely!.data[0].time).to.equal(raw.minutely!.data[0].time * 1000);
+            expect(data.day_night!.data).to.have.length(16);
+            expect(data.day_night!.data[0].time).to.equal(raw.day_night!.data[0].time * 1000);
+            expect(data.day_night!.data[0].isDay).to.equal(true);
+            expect(data.day_night!.data[1].isDay).to.equal(false);
+            expect(data.day_night!.data[0].iconUrl).to.match(/^\/icons\//);
         });
     });
 });

@@ -196,5 +196,8 @@
     "Wind direction (compass point)": "Направление ветра (румб)",
     "Wind gust": "Порыв ветра",
     "Wind speed": "Скорость ветра",
-    "true = day period (4:00 to 16:59), false = night period (17:00 to 3:59).": "true = дневной период (4:00–16:59), false = ночной период (17:00–3:59)."
+    "true = day period (4:00 to 16:59), false = night period (17:00 to 3:59).": "true = дневной период (4:00–16:59), false = ночной период (17:00–3:59).",
+    "Sleet intensity": "Интенсивность мокрого снега",
+    "Time of max. air quality index": "Время макс. индекса качества воздуха",
+    "Time of min. air quality index": "Время мин. индекса качества воздуха"
 }

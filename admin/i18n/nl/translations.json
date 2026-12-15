@@ -196,5 +196,8 @@
     "Wind direction (compass point)": "Windrichting (windstreek)",
     "Wind gust": "Windstoot",
     "Wind speed": "Windsnelheid",
-    "true = day period (4:00 to 16:59), false = night period (17:00 to 3:59).": "true = dagdeel (4:00 tot 16:59), false = nachtdeel (17:00 tot 3:59)."
+    "true = day period (4:00 to 16:59), false = night period (17:00 to 3:59).": "true = dagdeel (4:00 tot 16:59), false = nachtdeel (17:00 tot 3:59).",
+    "Sleet intensity": "Intensiteit natte sneeuw",
+    "Time of max. air quality index": "Tijdstip van max. luchtkwaliteitsindex",
+    "Time of min. air quality index": "Tijdstip van min. luchtkwaliteitsindex"
 }

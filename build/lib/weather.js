@@ -28,6 +28,7 @@ __export(weather_exports, {
 });
 module.exports = __toCommonJS(weather_exports);
 var import_astronomy = require("./astronomy");
+var import_definition = require("./definition");
 const ICON_ALIASES = {
   "light-rain": "rain",
   "heavy-rain": "rain",
@@ -120,7 +121,9 @@ const DAILY_TIME_KEYS = [
   "convectiveInhibitionMaxTime",
   "kIndexMaxTime",
   "liftedIndexMinTime",
-  "verticalVelocityMinTime"
+  "verticalVelocityMinTime",
+  "airQualityIndexMaxTime",
+  "airQualityIndexMinTime"
 ];
 const CA_ACCUMULATION_KEYS = [
   "precipAccumulation",
@@ -129,10 +132,10 @@ const CA_ACCUMULATION_KEYS = [
   "liquidAccumulation"
 ];
 function toMilliseconds(value) {
-  return typeof value === "number" ? value * 1e3 : value;
+  return typeof value === "number" && value !== import_definition.MISSING_VALUE ? value * 1e3 : value;
 }
 function toPercent(value) {
-  return typeof value === "number" ? Math.round(value * 100) : value;
+  return typeof value === "number" && value !== import_definition.MISSING_VALUE ? Math.round(value * 100) : value;
 }
 function transformAlerts(alerts) {
   const list = Array.isArray(alerts) ? alerts : [];
@@ -166,7 +169,7 @@ async function transformWeatherData(data, options) {
     }
     for (let a = 0; a < d.length; a++) {
       const entry = d[a];
-      entry.windBearingText = options.translate(getWindBearingText(entry.windBearing));
+      entry.windBearingText = entry.windBearing === import_definition.MISSING_VALUE ? import_definition.MISSING_VALUE : options.translate(getWindBearingText(entry.windBearing));
       entry.cloudCover = toPercent(entry.cloudCover);
       entry.precipProbability = toPercent(entry.precipProbability);
       entry.humidity = toPercent(entry.humidity);
@@ -174,7 +177,7 @@ async function transformWeatherData(data, options) {
         const values = entry;
         for (const key of CA_ACCUMULATION_KEYS) {
           const value = values[key];
-          if (typeof value === "number" && value) {
+          if (typeof value === "number" && value && value !== import_definition.MISSING_VALUE) {
             values[key] = Math.round(value * 10);
           }
         }

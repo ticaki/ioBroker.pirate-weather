@@ -1,6 +1,6 @@
 import _fs from 'node:fs';
 import _path from 'node:path';
-import { genericStateObjects } from './definition';
+import { genericStateObjects, MISSING_VALUE } from './definition';
 import type { PirateWeather } from './PirateWeather';
 
 // only change this for other adapters
@@ -117,6 +117,20 @@ export class Library extends BaseClass {
         }
         if (data === undefined || ['string', 'number', 'boolean', 'object'].indexOf(typeof data) == -1) {
             return;
+        }
+        if (data === MISSING_VALUE) {
+            // "not available": do not create the state; if it had a real value before, write null
+            const node = this.readdb(prefix);
+            if (!node) {
+                return;
+            }
+            if (node.val === MISSING_VALUE) {
+                // written by older versions, never had a real value -> remove
+                delete this.stateDataBase[this.cleandp(prefix)];
+                await this.adapter.delObjectAsync(prefix);
+                return;
+            }
+            data = null;
         }
 
         let objectDefinition = objNode ? await this.getObjectDefFromJson(`${objNode}`, def, data) : null;

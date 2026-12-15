@@ -6,6 +6,12 @@ export type customChannelType = {
     _array?: ioBroker.ChannelObject | ioBroker.DeviceObject | ioBroker.FolderObject;
 };
 
+/**
+ * Value the Pirate Weather API uses for "not available". A state with this value is not created;
+ * if the state already exists (it had a real value before), null is written instead (see Library.writeFromJson).
+ */
+export const MISSING_VALUE = -999;
+
 /*
  * Names (common.name) and descriptions (common.desc) are English texts. They are used as keys for
  * admin/i18n/<lang>/translations.json and translated into all languages when the objects are written.
@@ -222,6 +228,9 @@ const PrecipitationData: ChangeTypeOfKeysForState<PrecipitationData, ioBroker.St
     iceIntensityMax: numberState('Ice intensity (max)', 'value', 'mm/h'),
 };
 
+/** Only delivered in minutely */
+const SleetIntensity = numberState('Sleet intensity', 'value', 'mm/h');
+
 export const defaultChannel: ioBroker.ChannelObject = {
     _id: '',
     type: 'channel',
@@ -408,8 +417,11 @@ export const genericStateObjects: {
                 `${DESC.verticalVelocityMin} ${DESC.verticalVelocity}`,
             ),
             verticalVelocityMinTime: dateState('Time of min. vertical velocity'),
+            airQualityIndex: StabilityData.airQualityIndex,
             airQualityIndexMax: numberState('Air quality index (max)', 'value', undefined, DESC.airQualityIndex),
+            airQualityIndexMaxTime: dateState('Time of max. air quality index'),
             airQualityIndexMin: numberState('Air quality index (min)', 'value', undefined, DESC.airQualityIndex),
+            airQualityIndexMinTime: dateState('Time of min. air quality index'),
         },
         day_night: {
             ...MetaData,
@@ -446,6 +458,9 @@ export const genericStateObjects: {
             snowIntensityMax: PrecipitationData.snowIntensityMax,
             iceIntensityMax: PrecipitationData.iceIntensityMax,
             precipIntensityMax: numberState('Precipitation intensity (max)', 'value', 'mm/h'),
+            liquidAccumulation: PrecipitationData.liquidAccumulation,
+            iceAccumulation: PrecipitationData.iceAccumulation,
+            fireIndex: CloudUvData.fireIndex,
         },
         minutely: {
             ...MetaData,
@@ -456,6 +471,9 @@ export const genericStateObjects: {
             precipProbability: PrecipitationData.precipProbability,
             precipIntensityError: PrecipitationData.precipIntensityError,
             precipType: PrecipitationData.precipType,
+            rainIntensity: PrecipitationData.rainIntensity,
+            snowIntensity: PrecipitationData.snowIntensity,
+            sleetIntensity: SleetIntensity,
         },
         currently: {
             ...WindData,
@@ -596,6 +614,9 @@ export type MinutelyData = {
     precipProbability: number;
     precipIntensityError: number;
     precipType: string;
+    rainIntensity?: number;
+    snowIntensity?: number;
+    sleetIntensity?: number;
 };
 
 export type HourlyData = WindData &
@@ -631,7 +652,10 @@ export type DayNightData = WindData &
         | 'rainIntensityMax'
         | 'snowIntensityMax'
         | 'iceIntensityMax'
-    > & {
+        | 'liquidAccumulation'
+        | 'iceAccumulation'
+    > &
+    Pick<CloudUvData, 'fireIndex'> & {
         time: number;
         /** Calculated by the adapter: true for day periods (even index) */
         isDay?: boolean;
@@ -725,8 +749,11 @@ export type DailyData = WindData &
         liftedIndexMinTime: number;
         verticalVelocityMin: number;
         verticalVelocityMinTime: number;
+        airQualityIndex: number;
         airQualityIndexMax: number;
+        airQualityIndexMaxTime: number;
         airQualityIndexMin: number;
+        airQualityIndexMinTime: number;
     };
 type MetaData = {
     summary: string;
@@ -820,6 +847,7 @@ export function setUnits(u: 'si' | 'us' | 'ca' | 'uk'): void {
             PrecipitationData.rainIntensityMax.common.unit = 'in/h';
             PrecipitationData.snowIntensityMax.common.unit = 'in/h';
             PrecipitationData.iceIntensityMax.common.unit = 'in/h';
+            SleetIntensity.common.unit = 'in/h';
             PrecipitationData.liquidAccumulation.common.unit = 'in';
             PrecipitationData.snowAccumulation.common.unit = 'in';
             PrecipitationData.iceAccumulation.common.unit = 'in';

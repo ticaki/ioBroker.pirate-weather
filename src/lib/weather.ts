@@ -1,5 +1,5 @@
 import { calculateAstronomyData, getUtcOffsetMinutes } from './astronomy';
-import type { AlertData, PirateWeatherTestdata } from './definition';
+import { MISSING_VALUE, type AlertData, type PirateWeatherTestdata } from './definition';
 
 /**
  * Mapping von API-Icon-Namen auf vorhandene Icon-Dateien, falls es keine eigene Datei gibt.
@@ -141,6 +141,8 @@ const DAILY_TIME_KEYS = [
     'kIndexMaxTime',
     'liftedIndexMinTime',
     'verticalVelocityMinTime',
+    'airQualityIndexMaxTime',
+    'airQualityIndexMinTime',
 ] as const;
 
 /** Mengenfelder, die bei units=ca von cm in mm umgerechnet werden */
@@ -157,7 +159,7 @@ const CA_ACCUMULATION_KEYS = [
  * @param value UNIX-Zeit in Sekunden
  */
 function toMilliseconds<T>(value: T): T {
-    return (typeof value === 'number' ? value * 1000 : value) as T;
+    return (typeof value === 'number' && value !== MISSING_VALUE ? value * 1000 : value) as T;
 }
 
 /**
@@ -166,7 +168,7 @@ function toMilliseconds<T>(value: T): T {
  * @param value Anteil zwischen 0 und 1
  */
 function toPercent<T>(value: T): T {
-    return (typeof value === 'number' ? Math.round(value * 100) : value) as T;
+    return (typeof value === 'number' && value !== MISSING_VALUE ? Math.round(value * 100) : value) as T;
 }
 
 /**
@@ -216,7 +218,10 @@ export async function transformWeatherData(
         }
         for (let a = 0; a < d.length; a++) {
             const entry = d[a];
-            entry.windBearingText = options.translate(getWindBearingText(entry.windBearing));
+            entry.windBearingText =
+                entry.windBearing === MISSING_VALUE
+                    ? (MISSING_VALUE as unknown as string)
+                    : options.translate(getWindBearingText(entry.windBearing));
             entry.cloudCover = toPercent(entry.cloudCover);
             entry.precipProbability = toPercent(entry.precipProbability);
             entry.humidity = toPercent(entry.humidity);
@@ -224,7 +229,7 @@ export async function transformWeatherData(
                 const values = entry as unknown as Record<string, unknown>;
                 for (const key of CA_ACCUMULATION_KEYS) {
                     const value = values[key];
-                    if (typeof value === 'number' && value) {
+                    if (typeof value === 'number' && value && value !== MISSING_VALUE) {
                         values[key] = Math.round(value * 10);
                     }
                 }

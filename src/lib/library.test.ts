@@ -223,6 +223,78 @@ describe('library', () => {
         });
     });
 
+    describe('missing values (-999)', () => {
+        const ns = 'pirate-weather.0';
+        const stateCalls = (calls: Call[], id: string): Call[] =>
+            calls.filter(c => c.method === 'setState' && (c.id === id || c.id === `${ns}.${id}`));
+
+        it('does not create a state for -999', async () => {
+            const { adapter, objects, calls } = createAdapter();
+            const library = new Library(adapter);
+            await library.writeFromJson(
+                'weather',
+                'weather',
+                genericStateObjects,
+                { currently: { kIndex: -999, temperature: 5.5 } },
+                true,
+            );
+            expect(objects[`${ns}.weather.currently.kIndex`]).to.equal(undefined);
+            expect(stateCalls(calls, 'weather.currently.kIndex')).to.deep.equal([]);
+            expect(objects[`${ns}.weather.currently.temperature`]).to.be.an('object');
+            expect(stateCalls(calls, 'weather.currently.temperature')).to.have.length(1);
+        });
+
+        it('writes null if the state already had a real value', async () => {
+            const id = `${ns}.weather.currently.kIndex`;
+            const { adapter, calls } = createAdapter({
+                [id]: JSON.parse(JSON.stringify({ ...genericStateObjects.weather.currently.kIndex, _id: id })),
+            });
+            const library = new Library(adapter);
+            await library.initStates({ [id]: { val: 27.5, ts: Date.now(), ack: true } });
+            await library.writeFromJson(
+                'weather',
+                'weather',
+                genericStateObjects,
+                { currently: { kIndex: -999 } },
+                true,
+            );
+            const written = stateCalls(calls, 'weather.currently.kIndex');
+            expect(written).to.have.length(1);
+            const state = written[0].obj;
+            expect(state && typeof state === 'object' ? state.val : state).to.equal(null);
+        });
+    });
+
+    describe('missing values (-999) from older versions', () => {
+        it('deletes a state that only ever had -999', async () => {
+            const ns = 'pirate-weather.0';
+            const id = `${ns}.weather.currently.kIndex`;
+            const { adapter, objects, calls } = createAdapter({
+                [id]: JSON.parse(JSON.stringify({ ...genericStateObjects.weather.currently.kIndex, _id: id })),
+            });
+            const library = new Library(adapter);
+            await library.initStates({ [id]: { val: -999, ts: Date.now(), ack: true } });
+            await library.writeFromJson(
+                'weather',
+                'weather',
+                genericStateObjects,
+                { currently: { kIndex: -999 } },
+                true,
+            );
+            expect(objects[id]).to.equal(undefined);
+            expect(calls.filter(c => c.method === 'setState' && String(c.id).endsWith('kIndex'))).to.deep.equal([]);
+            // beim nächsten Abruf wird er nicht wieder angelegt
+            await library.writeFromJson(
+                'weather',
+                'weather',
+                genericStateObjects,
+                { currently: { kIndex: -999 } },
+                true,
+            );
+            expect(objects[id]).to.equal(undefined);
+        });
+    });
+
     describe('cleanUpArray', () => {
         it('deletes array entries from the given index on', async () => {
             const ns = 'pirate-weather.0';

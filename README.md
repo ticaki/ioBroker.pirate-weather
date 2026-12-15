@@ -39,6 +39,8 @@ Icons: from icebear (free to use)
 - (ticaki) Fixed daily values: rainIntensityMax/snowIntensityMax/iceIntensityMax are no longer multiplied by 1000, dawnTime/duskTime/smokeMaxTime/fireIndexMaxTime are now in milliseconds
 - (ticaki) units=ca: all accumulations are converted to mm; added missing units (smoke, us/uk units)
 - (ticaki) State names are shorter and translated into all languages, with descriptions for less common values
+- (ticaki) Values the API reports as not available (-999) no longer create states; a state that already had a real value gets null, states that only ever had -999 are removed
+- (ticaki) Added missing fields from real API responses: minutely rain/snow/sleet intensity, day_night liquid/ice accumulation and fire index, daily air quality index with the times of min/max
 
 ### 0.8.0 (2025-11-19)
 - (ticaki) added day_night

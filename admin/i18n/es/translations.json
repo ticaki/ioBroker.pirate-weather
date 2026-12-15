@@ -196,5 +196,8 @@
     "Wind direction (compass point)": "Dirección del viento (punto cardinal)",
     "Wind gust": "Racha de viento",
     "Wind speed": "Velocidad del viento",
-    "true = day period (4:00 to 16:59), false = night period (17:00 to 3:59).": "true = periodo diurno (4:00 a 16:59), false = periodo nocturno (17:00 a 3:59)."
+    "true = day period (4:00 to 16:59), false = night period (17:00 to 3:59).": "true = periodo diurno (4:00 a 16:59), false = periodo nocturno (17:00 a 3:59).",
+    "Sleet intensity": "Intensidad de aguanieve",
+    "Time of max. air quality index": "Hora del índice máx. de calidad del aire",
+    "Time of min. air quality index": "Hora del índice mín. de calidad del aire"
 }
