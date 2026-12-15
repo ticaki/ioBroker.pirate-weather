@@ -33,6 +33,7 @@ class PirateWeather extends utils.Adapter {
   getWeatherLoopTimeout = null;
   lang = "en";
   fetchs = /* @__PURE__ */ new Map();
+  iconExistsCache = /* @__PURE__ */ new Map();
   constructor(options = {}) {
     super({
       ...options,
@@ -165,6 +166,7 @@ class PirateWeather extends utils.Adapter {
       return;
     }
     if (response) {
+      this.iconExistsCache.clear();
       const data = response;
       this.log.debug(`Data fetched successfully: ${JSON.stringify(data)}`);
       if (data.flags) {
@@ -243,7 +245,7 @@ class PirateWeather extends utils.Adapter {
               }
               d[a].lunarTransit = astronomy.lunarTransit;
             }
-            d[a].iconUrl = this.getIconUrl(d[a].icon);
+            d[a].iconUrl = await this.getIconUrl(d[a].icon);
             d[a].time = d[a].time * 1e3;
           }
         }
@@ -257,46 +259,14 @@ class PirateWeather extends utils.Adapter {
       throw new Error("No data received from Pirate Weather API");
     }
   };
-  getIconUrl(icon) {
-    const baseIcons = /* @__PURE__ */ new Set([
-      "clear-day",
-      "clear-night",
-      "rain",
-      "snow",
-      "sleet",
-      "wind",
-      "fog",
-      "cloudy",
-      "partly-cloudy-day",
-      "partly-cloudy-night",
-      "thunderstorm",
-      "hail",
-      "flurries",
-      "breezy",
-      "dangerous-wind",
-      "mist",
-      "smoke",
-      "drizzle",
-      "not-available",
-      "possible-drizzle-night",
-      "possible-fog-day",
-      "possible-fog-night",
-      "possible-hail-day",
-      "possible-hail-night",
-      "possible-haze-day",
-      "possible-haze-night",
-      "possible-rain-day",
-      "possible-rain-night",
-      "possible-sleet-day",
-      "possible-sleet-night",
-      "possible-smoke-day",
-      "possible-smoke-night",
-      "possible-snow-day",
-      "possible-snow-night",
-      "haze-day",
-      "haze-night",
-      "haze"
-    ]);
+  /**
+   * Ermittelt die URL des Icons. Es wird zuerst geprüft, ob eine Datei mit exakt dem Icon-Namen existiert.
+   * Erst wenn das nicht der Fall ist, wird über Aliase bzw. eine vereinfachte Basis-Variante
+   * (z. B. 'possible-thunderstorm-day' -> 'thunderstorm') gesucht. 'not-available' nur, wenn nichts gefunden wurde.
+   *
+   * @param icon Icon-Name aus der Pirate-Weather-API
+   */
+  async getIconUrl(icon) {
     const aliasMap = {
       "light-rain": "rain",
       "heavy-rain": "rain",
@@ -316,13 +286,41 @@ class PirateWeather extends utils.Adapter {
       none: "not-available",
       "Not Available": "not-available"
     };
+    const candidates = [];
+    if (typeof icon === "string" && icon) {
+      const base = icon.replace(/^(possible|mostly|very-light|light|heavy)-/, "").replace(/-(day|night)$/, "");
+      candidates.push(icon);
+      if (icon in aliasMap) {
+        candidates.push(aliasMap[icon]);
+      }
+      candidates.push(base);
+      if (base in aliasMap) {
+        candidates.push(aliasMap[base]);
+      }
+    }
     let file = "not-available";
-    if (baseIcons.has(icon)) {
-      file = icon;
-    } else if (icon in aliasMap) {
-      file = aliasMap[icon];
+    for (const candidate of candidates) {
+      if (await this.iconFileExists(candidate)) {
+        file = candidate;
+        break;
+      }
     }
     return `/adapter/${this.name}/icons/icebear/${file}.svg`;
+  }
+  async iconFileExists(name) {
+    if (!/^[a-zA-Z0-9-]+$/.test(name)) {
+      return false;
+    }
+    let exists = this.iconExistsCache.get(name);
+    if (exists === void 0) {
+      try {
+        exists = await this.fileExistsAsync(`${this.name}.admin`, `icons/icebear/${name}.svg`);
+      } catch {
+        exists = false;
+      }
+      this.iconExistsCache.set(name, exists);
+    }
+    return exists;
   }
   onUnload(callback) {
     try {

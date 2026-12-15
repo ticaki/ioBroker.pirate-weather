@@ -28,6 +28,7 @@ Icons: from icebear (free to use)
 -->
 ### **WORK IN PROGRESS**
 - (iobroker-bot) Adapter requires node.js >= 22 now
+- (ticaki) Icon lookup now checks for existing icon files first, added possible-thunderstorm-day/night icons fixes #96
 
 ### 0.8.0 (2025-11-19)
 - (ticaki) added day_night
